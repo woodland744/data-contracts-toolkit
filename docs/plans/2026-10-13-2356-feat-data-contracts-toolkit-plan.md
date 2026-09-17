@@ -1,0 +1,536 @@
+---
+title: Data Contracts Toolkit First Release - Plan
+type: feat
+date: 2026-10-13
+topic: data-contracts-toolkit
+artifact_contract: ce-unified-plan/v1
+product_contract_source: ce-brainstorm
+execution: code
+deepened: 2026-10-14
+---
+
+# Data Contracts Toolkit First Release - Plan
+
+## Goal Capsule
+
+- **Objective:** A consuming repository can run one pinned, locally built tool in CI that validates its data contracts and sample payloads, and that blocks a schema change unless every payload the old producer could send is still accepted by the new consumer. Unsupported or semantic changes stop the gate for review instead of passing.
+- **Product authority:** `Docs/Requirements/DC/Projects/data-contracts-toolkit.md` and section 2 of `Docs/Requirements/DC/Github.md` (read-only). The user was unreachable; every open product decision below was decided by team lead (autonomous) and is logged in `DC/BLOCKERS.md`.
+- **Active scope:** requirement-doc steps 1-6, ending with `streaming-reference-platform` consuming the released package. Step 7 (migration integration) waits for `agentic-data-migration`, which does not exist yet.
+- **Open blockers:** none for planning. Hosted CI is pending (no remote).
+
+---
+
+## Product Contract
+
+### Summary
+
+Build a small Python package and `data-contract` CLI with three commands (`validate`, `check-samples`, `compatibility`) over a versioned contract envelope. It has one compatibility direction (old producer to new consumer), set-based reasoning over a deliberately small schema subset, explicit review states, and a stable JSON result. `streaming-reference-platform` then consumes a hash-pinned build of it in its own CI, with one compatible and one blocked change.
+
+### Problem Frame
+
+A schema can be valid JSON Schema and still break a consumer, or leave out ownership and retention metadata. The streaming repository has its own contract checks, but no rule decides whether a proposed change is safe to ship. The later migration repository needs the same decisions, and copying validation code into each repository would let them drift. The requirement doc warns against optimistic answers: field-name diffs, assuming unsupported constructs are fine, and treating review as success.
+
+### Actors
+
+- A1. Contract author in a consuming repository: edits envelopes and examples, and reads findings.
+- A2. Consuming CI: runs the CLI, gates on exit codes and the JSON result.
+- A3. Toolkit maintainer: changes rules only together with fixture-matrix changes.
+
+### Key Decisions
+
+All decided by team lead (autonomous).
+
+- **JSON Schema 2020-12 is the only dialect, validated by a pinned `jsonschema`, the same version the streaming repository uses (4.26.0).** Governs R5.
+- **YAML is parsed as YAML 1.2 by a safe loader that refuses tags, duplicate keys and non-JSON scalars.** Dates, timestamps, sets and binary are rejected rather than coerced, because the streaming repository found that YAML 1.1 parsers silently change timestamps and booleans. JSON goes through the same safe parser rules. Governs R2.
+- **Numbers are exact.** Contract bounds and sample numbers are parsed as decimals. NaN and infinities are rejected, and no float rounding enters a compatibility decision. Governs R2, R12.
+- **Nullability is written only as a type list containing `"null"`.** OpenAPI's `nullable` keyword is rejected as an unknown keyword. Governs R9.
+- **Local `$ref` to `#/$defs/<name>` is supported by inlining before analysis; any other reference is rejected.** The streaming contract uses local definitions. External fetches stay forbidden. Governs R9.
+- **`const` is treated as a one-member enum.** Governs R9.
+- **`pattern` is supported for payload validation; the evaluator treats a byte-identical pattern on both sides as equal, and any added, removed or changed pattern as review required.** Equality is syntactic, not regex reasoning. Governs R11.
+- **Extension (`x-*`) and annotation keywords are ignored for validation; a changed `x-*` value is a review finding.** The streaming contract carries a cross-field rule as `x-status-by-event-type`. Governs R11.
+- **Field paths are JSON Pointers (RFC 6901).** This matches the doc's `/booking_id` example. Governs R3, R7.
+- **Policy is a versioned local file.** It holds the classification vocabulary (default `public`, `internal`, `personal`), the retention domain (default 1-3650 days) and `policy_version` 1. Governs R4.
+- **Integer to number, or any other type change, is review required, never compatible.** Governs R12.
+- **Distribution is a locally built wheel pinned by SHA-256 in the consumer's lock, plus a local annotated git tag.** No index, push or remote. Governs R18.
+
+### Requirements
+
+**Parsing and envelope**
+
+- R1. The envelope has `format_version` 1 and the doc's elements (name, version, owner.team, schema, classifications, retention.days, quality.indicators, and optional `semantics`); unknown keys are rejected.
+- R2. Input parsing rejects duplicate keys, YAML tags and anchors, non-JSON scalar types, NaN and infinities, lone surrogates, excessive nesting and oversized files before any validation runs, and never fetches anything.
+- R3. Envelope findings name the exact JSON Pointer path and a stable code for each failure the doc lists: missing owner, bad version, unknown classification, missing classification path, retention outside the domain, duplicate or unresolved indicators.
+- R4. Classification, retention and indicator checks validate declared metadata only, and the output says that they enforce nothing at runtime.
+
+**Payload validation**
+
+- R5. `check-samples` validates every sample file against the contract's schema with the pinned 2020-12 validator, and reports sample ID, field path and rule ID per failure.
+- R6. Sample values are redacted from standard output and errors by default; a local verbose mode may show them.
+- R7. Payload validation may support constructs the compatibility evaluator does not; the result says which.
+
+**Compatibility**
+
+- R8. `compatibility` evaluates only `old-producer-to-new-consumer`: it passes only when every payload valid under the old schema is valid under the new one, within the supported subset.
+- R9. The supported subset is a top-level object with string, integer, number and boolean properties. It covers nullability, `required`, `additionalProperties`, finite enums and `const`, numeric bounds (inclusive and exclusive), string-length bounds, and local `$defs` references.
+- R10. Decisions follow the doc's change-category table, considering unknown-field policy and property constraints together. Contradictory or empty domains are reported explicitly, and incompatible results include a witness payload whenever the evaluator can build one.
+- R11. Any unsupported construct, pattern change, extension-keyword change or semantic-metadata change (keys, money units, timestamp meaning) yields `review_required`, naming the exact path and rule.
+- R12. Type changes are review required, even where the new type is wider.
+
+**CLI and results**
+
+- R13. Every command emits the doc's JSON result shape with `result_version` 1, deterministic finding order, input hashes, tool version and policy version, and no timestamps or local paths in compared fields.
+- R14. Exit codes are 0 for a pass, 1 for invalid or incompatible, 2 for review required or unsupported, and 3 for execution or configuration errors. Human and JSON output carry the same decision and findings.
+- R15. `--output` writes the result atomically; a failed run leaves inputs unchanged and writes no partial result.
+- R16. A consumer gate script fails closed on an unknown `result_version`, a malformed result or any decision other than a pass.
+
+**Release and consumers**
+
+- R17. Fixtures cover every supported change category with accepted, rejected and review cases, and a matrix report publishes expected against observed decisions per category.
+- R18. The package is built reproducibly in Docker as a versioned wheel. `streaming-reference-platform` installs it hash-pinned and runs it on its own booking contract, with one compatible change passing and one required-field or semantic break blocked.
+- R19. Timing over seeded small and large fixture sets is measured and reported as distributions with tool versions and input sizes, with no throughput target.
+
+### Acceptance Examples
+
+- AE1. **Covers R10.** Given an old schema with `additionalProperties: true`, when the new schema adds optional `note: {type: string}`, then the decision is `incompatible`, with a witness containing a numeric `note`.
+- AE2. **Covers R10.** Given an old schema that rejects unknown fields, when an optional string property is added, then the decision is `compatible`.
+- AE3. **Covers R11, R14.** Given a change only to `semantics.money` units, when compared, then the decision is `review_required`, the exit code is 2, and the consumer gate fails.
+- AE4. **Covers R2.** Given an envelope with a duplicated `owner` key or a `!!python/object` tag, when validated, then input is rejected before validation with exit 3.
+- AE5. **Covers R12.** Given `amount_minor` changing from `integer` to `number`, when compared, then the decision is `review_required`, not `compatible`.
+- AE6. **Covers R16.** Given a result file with `result_version: 2`, when the consumer gate reads it, then the gate fails with an explanation.
+
+### Scope Boundaries
+
+- Reverse or full compatibility, nested objects and arrays, conditionals, `oneOf`/`anyOf`/`allOf`, regex reasoning and external references (doc's deferred list).
+- Registry service, web UI, catalog adapters and generated documentation.
+- Migration-repository integration (doc step 7), until that repository's baseline exists.
+- A hosted CI workflow run. A workflow file may exist, but it stays pending.
+
+### Dependencies / Assumptions
+
+- `streaming-reference-platform` v0.1.0-local is the integration target. Its integration lands as a v0.1.1 change in that repository, which is still DC's own track.
+- A local annotated tag is acceptable as "tagged" while there is no remote.
+
+### Sources / Research
+
+- `Docs/Requirements/DC/Projects/data-contracts-toolkit.md`; `Docs/Requirements/DC/Github.md` section 2.
+- `DC/streaming-reference-platform/contracts/booking-envelope/v1.schema.json`. It uses 2020-12, local `$defs` references, `const`, patterns, enums, integer bounds and an `x-` extension keyword.
+- `DC/streaming-reference-platform/docs/solutions/` and the workspace `CLAUDE.md` cross-track rules: safe parsing, line terminators, regex anchors, evidence that proves its claims, and oracles independent of the implementation.
+
+**Product Contract preservation:** Product Contract unchanged.
+
+---
+
+## Planning Contract
+
+### Key Technical Decisions
+
+All decided by team lead (autonomous) unless marked otherwise.
+
+- KTD1. **Toolchain.** Python 3.12 on `python:3.12-slim-trixie@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1`, the digest the streaming repository already runs. The pins are `jsonschema 4.26.0` and `pytest 9.1.1`, the same as streaming, plus the current `ruamel.yaml`, `build` and `hatchling` at M0, all hash-locked in `requirements.lock`. Each pin is recorded in `docs/decisions/0001-toolchain-pins.md`. Runtime dependencies are `jsonschema` and `ruamel.yaml` only.
+- KTD2. **One capped `dev` service.** Compose project `dc-data-contracts-toolkit` with the workspace labels, the host UID, 1.00 CPU and 1280m with `memswap_limit` equal, and only the repo mounted. `scripts/check_compose.py`, adapted from streaming's checker, keeps the running-total budget over every `jobs.team=dc` container, the key allowlist, `memory.events`, the restart rules and rendered negative controls (workspace `CLAUDE.md`). Each CI run uses a unique compose project name with a teardown proof (streaming `docs/solutions/workflow-issues/compose-down-leaves-a-running-one-off-and-its-network.md`). The Makefile uses `bash -euo pipefail` and `inherit_errexit`.
+- KTD3. **One safe parser for every input.** `parser.py` is the only reader of contracts, samples, indicator manifests, policies and results:
+  - It opens with `O_NOFOLLOW`, checks that the file is regular, and caps the size at 1 MiB.
+  - It decodes strict UTF-8 and rejects lone surrogates and C0/C1/U+2028/U+2029 in keys.
+  - YAML uses `ruamel.yaml` in its pure safe YAML 1.2 mode. A custom constructor refuses every tag, anchor and alias and every non-JSON scalar, and builds every float-resolved scalar as `Decimal` from its source text, never through `float()`.
+  - JSON uses `json.loads` with `object_pairs_hook` (rejecting duplicate keys), `parse_float=Decimal`, and `parse_constant` that refuses NaN and infinities.
+  - Nesting is capped at 32 during parsing. A pre-scan of the bytes counts bracket and indentation depth before the recursive parsers run, and `RecursionError` is mapped to the same stable code, so very deep input exits 3 instead of crashing.
+  - Every failure is exit 3 with a path-and-rule message that never echoes the value.
+- KTD4. **A normalised schema model (`model.py`) separate from validation.**
+  - Normalisation inlines local `#/$defs/<name>` references, refusing cycles, chains of references and anything else.
+  - Each property becomes a `FieldSpec`: allowed type set, nullability, enum or `const` set, numeric interval (inclusive or exclusive, as `Decimal`), string length interval, pattern string, and annotations.
+  - The object level keeps `required`, `additionalProperties` (true, false, or a schema) and `x-*` extensions.
+  - Anything outside R9 becomes an `Unsupported(path, rule)` marker, never dropped.
+  - Payload validation uses the `jsonschema` 2020-12 validator on the raw schema, with `format` not asserted. The model is used only for compatibility.
+- KTD5. **The compatibility evaluator works per key on allowed-value sets.**
+  - For every key K in the union of old properties, new properties and an `*unknown*` sentinel, it computes `Old(K)` (the values an old-valid payload may hold at K, including absence when K is not required) and `New(K)` (the values the new contract accepts there). An undeclared K takes its object's `additionalProperties` domain.
+  - Compatible means `Old(K) ⊆ New(K)` for every K, presence included. Because the subset has no cross-field constraints, per-key containment is exactly `L(old) ⊆ L(new)`.
+  - Each domain is a small algebra over type, nullability, an enum set, a numeric interval with an integer flag, a length interval and pattern equality. Containment is decided exactly, and failures produce a witness value that is in Old and not in New.
+  - If any required key has an empty `Old(K)`, `L(old)` is empty. The comparison then gives a `contradictory_old` finding with decision `review_required`, and skips per-key incompatibility and witnesses.
+  - Any `Unsupported` marker on either side, or a pattern or `x-*` difference, short-circuits that key to review.
+  - The output also carries metadata-policy findings from a separate `policies.py`, covering semantics, classification and retention changes.
+- KTD6. **The decision lattice.** The structural result is `compatible`, `incompatible` or `review_required`. The final decision is the worst of the structural result and the policy findings, ordered `error` > `incompatible` > `review_required` > `compatible`. Incompatible beats review because a known break must block even when other keys need review. Exit codes follow R14.
+- KTD7. **Witnesses are optional and complete when given.**
+  - An incompatible key's witness is extended to a full old-valid payload. Values for the other required keys come, in order, from the old contract's own samples, from enum or `const` values, or from minimal values when a key has no pattern.
+  - When completion cannot build an old-valid payload, the finding is reported without a witness and with code `witness_unavailable`, and the decision stays `incompatible`. This happens, for example, when a required key has a pattern and there is no sample to take a value from.
+  - A constructed witness is checked against both schemas with `jsonschema` before it is reported. Only a constructed witness that fails this check gives `error` with `witness_inconsistent`.
+- KTD8. **The independent oracle is a hand-written matrix plus a differential check.**
+  - The change-category matrix in `tests/compatibility-matrix/` lists old schema, new schema, expected decision, expected finding codes and, where defined, an expected witness key. It is written by hand.
+  - `tests/differential/` enumerates small finite domains, generates payloads valid under the old schema with a seeded generator, and validates them with `jsonschema` against the new one. Any payload that the evaluator called compatible but the new schema rejects is a defect.
+  - The generator and its expectations live under `oracle/` and run in a separate `oracle` service that mounts only `oracle/` and the matrix fixtures. That service has `jsonschema` but not `src/` (workspace oracle rule, streaming KTD57).
+- KTD9. **The result schema is a versioned JSON Schema in the package.**
+  - `results.py` builds the result, validates it against `result.v1.json` before writing, and sorts findings by (path, code, sample ID).
+  - `input_hashes` are the SHA-256 of the raw input bytes.
+  - Human output is rendered from the same result object, with every untrusted string escaped (C*/Z* characters to visible escapes).
+  - `--output` writes to a temporary file in the same directory, fsyncs it and renames it.
+- KTD10. **The consumer gate is a small standard-library script shipped in the package (`data_contracts/gate.py`) and runnable alone.** It requires `result_version == 1`, validates the result shape, and passes only `valid` or `compatible`. Everything else, including unreadable input, fails with an explanation.
+- KTD11. **Distribution.**
+  - The build backend (`hatchling`) is hash-locked in `requirements.lock`.
+  - `python -m build --wheel --no-isolation` runs in the container from a fresh `git archive` export in a temporary directory, with `SOURCE_DATE_EPOCH` set and file modes normalised, producing `data_contracts-0.1.0-py3-none-any.whl`. No network is used and no stale `build/` state can enter.
+  - Two builds, from two separate clean exports, one of them from a fresh clone, must give the same SHA-256.
+  - The release commit is tagged `v0.1.0` locally (annotated, never pushed).
+  - Streaming copies the wheel into `vendor/` and pins it in `requirements.lock` with `--hash`.
+- KTD12. **Streaming integration is a v0.1.1 change in `streaming-reference-platform`** made by the DC implementer. It adds:
+  - `contracts/booking-event.contract.yaml`, an envelope wrapping the existing v1 schema;
+  - a `make contract-check` target in `make ci` that runs validate and check-samples;
+  - two CI examples: a compatible optional-field change, and a required-field or semantic break that must exit nonzero.
+  Streaming's own contract tests stay, because the toolkit supplements them and does not replace them (requirement doc, "Consuming repositories").
+
+### High-Level Technical Design
+
+```mermaid
+flowchart TB
+  IN[contract YAML/JSON, samples, indicators, policy] --> P[parser: safe YAML 1.2 / JSON, Decimal, caps]
+  P --> E[envelope checks: keys, owner, version, classifications, retention, indicators]
+  E --> V[payload validator: jsonschema 2020-12]
+  E --> N[normaliser: inline local $defs, FieldSpec model, Unsupported markers]
+  N --> C[evaluator: per-key Old(K) subset New(K), witnesses]
+  E --> PO[policies: semantics, classification, retention diffs]
+  C --> R[result v1: decision lattice, sorted findings, hashes]
+  PO --> R
+  V --> R
+  R --> O[human + JSON output, exit code, atomic --output]
+  O --> G[gate.py in consumer CI: fail closed]
+```
+
+Per-key decision (directional; KTD5):
+
+```text
+for K in keys(old) ∪ keys(new) ∪ {*unknown*}:
+    if unsupported(old, K) or unsupported(new, K) or pattern/x-* differ: review(K)
+    elif Old(K) is empty and K required in old:                        finding contradictory_old
+    elif not Old(K) ⊆ New(K):                                          incompatible(K, witness ∈ Old(K) \ New(K))
+decision = worst(structural, policy findings)
+```
+
+### Output Structure
+
+```text
+data-contracts-toolkit/
+  Dockerfile  compose.yaml  Makefile  pyproject.toml  requirements.lock  README.md
+  src/data_contracts/  parser.py envelope.py model.py payloads.py compatibility.py
+                       policies.py results.py gate.py cli.py schemas/{envelope.v1.json,result.v1.json}
+  policy/default.policy.yaml
+  examples/  booking-v1.yaml booking-v2.yaml indicators.yaml payloads/ ci-consumer/
+  oracle/    differential generator (standard library + jsonschema only)
+  tests/     parser/ envelopes/ payloads/ compatibility-matrix/ differential/ cli/ integration/ infra/
+  scripts/   check_compose.py docker_facts.sh run_project.sh lib_teardown.sh
+  docs/      format.md compatibility-direction.md supported-subset.md integration.md decisions/ evidence/ plans/
+```
+
+### Assumptions
+
+These were inferred without the user and stay labelled until reviewed:
+- The streaming booking schema's features are the full M1 field list. M1 confirms this by extraction, and anything else found there becomes either a subset addition with fixtures or a review rule.
+- The `oracle` service may install `jsonschema`, because its isolation is from this package's code, not from the validator, and the differential check needs a validator.
+- A 1 MiB input cap and depth 32 are ample for real contracts. Both are configurable in policy and recorded in each result.
+- Performance sets are 50 and 5,000 properties, and 100 and 10,000 samples, seeded.
+
+### Risks
+
+| Risk | Mitigation |
+|---|---|
+| The per-key model misses a cross-field interaction | The subset excludes cross-field keywords, any such keyword is `Unsupported`, and the differential check probes it |
+| Exclusive versus inclusive bounds and integer-versus-number edge cases (for example `exclusiveMinimum: 0` on integers equals `minimum: 1`) | The interval algebra normalises integer domains, and matrix rows cover each edge |
+| ruamel.yaml's safe mode still resolves some YAML 1.2 types | Its resolver output is allowlisted to str, int, Decimal, bool, None, list and dict; other types are rejected, with a test per type |
+| Streaming v0.1.1 work collides with a released repo | A feature branch, explicit pathspecs, and streaming's own `make verify` rerun as evidence |
+
+---
+
+## Implementation Units
+
+| U-ID | Title | Key files | Depends on |
+|---|---|---|---|
+| U1 | Container, compose checks, Makefile, evidence tooling | `Dockerfile`, `compose.yaml`, `scripts/` | none |
+| U2 | Contract needs from streaming, formats and examples | `docs/format.md`, `docs/supported-subset.md`, `examples/`, `policy/` | U1 |
+| U3 | Safe parser | `src/data_contracts/parser.py` | U1 |
+| U4 | Envelope checks | `src/data_contracts/envelope.py`, `schemas/envelope.v1.json` | U2, U3 |
+| U5 | Payload validation | `src/data_contracts/payloads.py` | U4 |
+| U6 | Normaliser and schema model | `src/data_contracts/model.py` | U4 |
+| U7 | Compatibility evaluator and witnesses | `src/data_contracts/compatibility.py` | U6 |
+| U8 | Metadata policies | `src/data_contracts/policies.py` | U4 |
+| U9 | Change-category matrix and differential oracle | `tests/compatibility-matrix/`, `oracle/` | U7, U8 |
+| U10 | Results, CLI, gate | `results.py`, `cli.py`, `gate.py`, `schemas/result.v1.json` | U5, U7, U8 |
+| U11 | Package build, measurement, docs | `pyproject.toml`, `scripts/bench.py`, `docs/` | U9, U10 |
+| U12 | Streaming integration (streaming v0.1.1) | streaming repo: `contracts/`, `vendor/`, `Makefile` | U11 |
+
+### Milestone M0 - Toolchain
+
+Exit: the capped dev service runs, `check_compose` passes with every negative control failing for its own reason, and pins and in-run checks are in `docs/evidence/m0.md`.
+
+### U1. Container, compose checks, Makefile, evidence tooling
+
+**Goal:** a reproducible toolchain that satisfies the workspace rules within the track budget.
+**Requirements:** R18; KTD1, KTD2.
+**Dependencies:** none.
+**Files:** `Dockerfile`, `compose.yaml`, `Makefile`, `requirements.lock`, `pyproject.toml`, `scripts/check_compose.py`, `scripts/docker_facts.sh`, `scripts/run_project.sh`, `scripts/lib_teardown.sh`, `scripts/evidence.py`, `tests/infra/`, `docs/decisions/0001-toolchain-pins.md`.
+**Approach:** adapt streaming's scripts, trimmed to one service plus `oracle`. Invoke scripts through interpreters (NTFS exec bit), add the invisible-character text test, and use strict bash with the errexit wrapper.
+**Execution note:** configuration; prove it with smoke checks and negative controls.
+**Test scenarios:**
+- Rendered negatives each fail for their own reason: unlabelled, privileged, socket, over budget, uncapped swap, wrong user, bind outside repo, cap_add, host network, oracle mounts.
+- The running total counts other DC containers.
+- A unique project per run, and the teardown proves nothing remains.
+- An errexit mutation check fails at the chosen call.
+**Verification:** `make ci` on the skeleton passes, and `m0.md` records digests, limits and in-run TZ and locale.
+
+### Milestone M1 - Contract needs (doc step 1)
+
+Exit: a supported-field list derived from streaming's real contract, versioned envelope examples and the policy file are reviewable, and every streaming schema feature is mapped to supported, review or rejected.
+
+### U2. Contract needs from streaming, formats and examples
+
+**Goal:** ground the subset in the first consumer's actual contract.
+**Requirements:** R1, R4, R9, R11; KTD4.
+**Dependencies:** U1.
+**Files:** `docs/format.md`, `docs/supported-subset.md`, `docs/compatibility-direction.md`, `examples/booking-v1.yaml`, `examples/booking-v2.yaml`, `examples/indicators.yaml`, `examples/payloads/`, `policy/default.policy.yaml`, `tests/test_feature_inventory.py`.
+**Approach:** inventory every keyword used in streaming's `contracts/booking-envelope/v1.schema.json` and map each one to a subset rule. The examples are hand-written, not generated by the toolkit.
+**Test scenarios:**
+- The inventory test fails when the streaming schema uses a keyword absent from the mapping table. It reads a vendored copy recorded by SHA-256.
+**Verification:** the docs and examples are committed, and `m1.md` lists each feature's mapping.
+
+### Milestone M2 - Parser and envelope (doc step 2)
+
+Exit: malformed, duplicate-key, unsafe-tag and invalid-reference fixtures fail predictably with stable codes and paths.
+
+### U3. Safe parser
+
+**Goal:** KTD3.
+**Requirements:** R2.
+**Dependencies:** U1.
+**Files:** `src/data_contracts/parser.py`, `tests/parser/`.
+**Execution note:** test-first, with an adversarial corpus.
+**Test scenarios:**
+- Duplicate keys in YAML and JSON.
+- `!!python/object`, `!!binary`, custom tags, anchors and aliases.
+- YAML 1.1 forms (`yes`, `2026-10-13`, `0o17`, `1_000`) parse per YAML 1.2, or are rejected, never coerced into a date.
+- A long-fraction YAML bound (`0.1000000000000000055511151231257827`) survives exactly as `Decimal`.
+- NaN and `.inf`.
+- A lone surrogate, and U+2028 in a key.
+- Depth 33, and depth 100,000 (exit 3 with the stable code, no crash).
+- 1 MiB plus 1 byte.
+- A symlink, a FIFO (with a timeout) and a directory.
+- Every message is checked by a canary for the absence of the offending value.
+
+**Verification:** every case gets exit 3 with a stable code.
+
+### U4. Envelope checks
+
+**Goal:** R1, R3, R4.
+**Requirements:** R1, R3, R4.
+**Dependencies:** U2, U3.
+**Files:** `src/data_contracts/envelope.py`, `src/data_contracts/schemas/envelope.v1.json`, `tests/envelopes/`.
+**Test scenarios:**
+- Missing owner.
+- An empty `owner.team`.
+- An unknown key at the top level and at nested levels.
+- `format_version` 2.
+- A version of 0.
+- A classification on a missing JSON Pointer, and a pointer with `~1` escapes.
+- An unknown classification value.
+- Retention of 0 and 3651.
+- A duplicate indicator.
+- An indicator absent from the manifest.
+- A missing manifest (a configuration error, exit 3, distinct from invalid).
+- Each output states that the checks are metadata only.
+
+**Verification:** each case gives the exact code and path.
+
+### Milestone M3 - Payload validation (doc step 3)
+
+Exit: all sample expectations produce stable field-level findings, with values redacted by default.
+
+### U5. Payload validation
+
+**Goal:** R5-R7.
+**Requirements:** R5, R6, R7.
+**Dependencies:** U4.
+**Files:** `src/data_contracts/payloads.py`, `tests/payloads/`.
+**Approach:** the sample ID is the file's path relative to the samples directory. The pinned validator runs with `format` not asserted, and findings carry the validator keyword as rule ID.
+**Test scenarios:**
+- A wrong scalar type.
+- A missing required field.
+- An unknown field under `additionalProperties: false`.
+- A pattern mismatch, with the value redacted.
+- A big integer.
+- A Decimal against an integer bound.
+- Verbose mode shows the value only when it is enabled.
+- Ordering is stable under file renames and shuffles.
+- An empty samples directory is a configuration error.
+
+**Verification:** a sample matrix with expected findings, compared exactly.
+
+### Milestone M4 - Compatibility (doc step 4)
+
+Exit: every supported change category has accepted, rejected and review fixtures. The independent matrix and the differential oracle agree with the evaluator, with planted-error controls.
+
+### U6. Normaliser and schema model
+
+**Goal:** KTD4.
+**Requirements:** R9, R11.
+**Dependencies:** U4.
+**Files:** `src/data_contracts/model.py`, `tests/model/`.
+**Test scenarios:**
+- Inlining a local `$defs` reference.
+- A cyclic or chained reference.
+- An external reference.
+- `const` becomes a one-member enum.
+- A type list with `"null"`.
+- `nullable: true` is rejected.
+- `exclusiveMinimum` on an integer is normalised.
+- Unsupported (`oneOf`, nested object, array, `if`) gives a marker with path and rule.
+- Reordered properties give an identical model.
+
+**Verification:** model equality tests pass.
+
+### U7. Compatibility evaluator and witnesses
+
+**Goal:** KTD5-KTD7.
+**Requirements:** R8, R10, R11, R12.
+**Dependencies:** U6.
+**Files:** `src/data_contracts/compatibility.py`, `tests/compatibility/`.
+**Execution note:** test-first from the doc's change table.
+**Test scenarios:**
+- Covers AE1. An open object with a typed optional addition is incompatible, with a numeric `note` witness.
+- Covers AE2. A closed object with an optional addition is compatible.
+- A required addition, optional becoming required, and a property removed under a closed object are each incompatible.
+- Required becoming optional is compatible.
+- Enum expansion is compatible; contraction is incompatible, with a witness.
+- Relaxed bounds are compatible; tightened bounds are incompatible, with the boundary value as witness.
+- An exclusive bound changed to the equivalent inclusive integer bound is compatible.
+- Covers AE5. Integer becoming number is review required.
+- A pattern change or an `x-*` change is review required.
+- A contradictory old domain gives the `contradictory_old` finding.
+- Nullability added is compatible; nullability removed is incompatible, with a null witness.
+- Every witness validates under old and fails under new, per the `jsonschema` check.
+- A required patterned key with no sample gives `incompatible` with `witness_unavailable`, not an error.
+- With samples present, the witness uses the sample's value.
+- A contradictory old schema (a required key with `minimum` above `maximum`) gives `review_required` with `contradictory_old`, and no per-key findings.
+
+**Verification:** all cases pass, and the witness self-check is never bypassed.
+
+### U8. Metadata policies
+
+**Goal:** semantic and metadata findings separate from the structural result.
+**Requirements:** R4, R11.
+**Dependencies:** U4.
+**Files:** `src/data_contracts/policies.py`, `tests/policies/`.
+**Test scenarios:**
+- Covers AE3. A change of `semantics.money` unit is review.
+- A change of key fields is review.
+- A change of timestamp meaning is review.
+- A classification change is reported as metadata.
+- A retention change is reported.
+- An unchanged envelope gives no findings.
+
+**Verification:** policy findings stay separate in the result.
+
+### U9. Change-category matrix and differential oracle
+
+**Goal:** KTD8; R17.
+**Requirements:** R10, R17.
+**Dependencies:** U7, U8.
+**Files:** `tests/compatibility-matrix/*.json`, `oracle/differential.py`, `oracle/README.md`, the `oracle` compose service, `tests/infra/test_oracle_isolation.sh`.
+**Test scenarios:**
+- Every row of the doc's change table, plus each edge in Risks, has at least one accepted, rejected or review fixture.
+- The matrix report publishes counts by category, expected against observed.
+- The differential oracle finds no counterexample at seeds 1-20.
+- Planted errors make the oracle report each one at its key:
+  - an evaluator mutation that treats enum contraction as compatible;
+  - a missing bound check;
+  - ignoring `additionalProperties: true`.
+- The oracle walk proves `src/` is absent by content.
+
+**Verification:** `docs/evidence/m4.md` holds the matrix report and the planted-control results.
+
+### Milestone M5 - CLI and results (doc step 5)
+
+Exit: JSON and human output agree, exit codes work in a shell pipeline, and the gate fails closed.
+
+### U10. Results, CLI, gate
+
+**Goal:** R13-R16; KTD9, KTD10.
+**Requirements:** R13, R14, R15, R16.
+**Dependencies:** U5, U7, U8.
+**Files:** `src/data_contracts/results.py`, `src/data_contracts/cli.py`, `src/data_contracts/gate.py`, `src/data_contracts/schemas/result.v1.json`, `tests/cli/`.
+**Test scenarios:**
+- Each decision maps to its exit code in a `set -o pipefail` pipeline.
+- Human and JSON output carry identical decisions and finding codes for every matrix fixture.
+- Findings are sorted, and output is byte-identical across repeated runs under two locales and TZs (asserted in-run).
+- `--output` into a read-only directory gives exit 3 and leaves no partial file.
+- An interrupted write leaves the old file intact.
+- Covers AE6. The gate fails `result_version` 2.
+- The gate fails a truncated JSON file, `review_required` and `error`.
+- The gate passes `compatible` and `valid`.
+- No timestamps or absolute paths appear in compared fields.
+
+**Verification:** a CLI matrix test, and a shell pipeline example in `examples/ci-consumer/`.
+
+### Milestone M6 - Package, streaming integration, release (doc step 6)
+
+Exit:
+- A reproducible wheel exists, tagged `v0.1.0` locally.
+- Streaming installs it hash-pinned; its compatible example passes and its breaking example blocks.
+- Performance and matrix reports are published.
+- The release checklist is backed by evidence.
+
+### U11. Package build, measurement, docs
+
+**Goal:** R18 (toolkit side), R19, KTD11.
+**Requirements:** R18, R19.
+**Dependencies:** U9, U10.
+**Files:** `pyproject.toml`, `scripts/bench.py`, `docs/integration.md`, `docs/evidence/release-checklist.md`, `README.md`.
+**Test scenarios:**
+- Two builds from separate clean exports, one from a fresh clone, give an identical wheel SHA-256 with no network.
+- The wheel installs into a clean venv in a fresh container and runs every example.
+- The bench records distributions for the seeded sets, with versions and sizes.
+- The checklist test is two-sided over R1-R19.
+
+**Verification:** `m6.md` with the build hashes, the bench and the checklist.
+
+### U12. Streaming integration (streaming v0.1.1)
+
+**Goal:** R18 (consumer side), KTD12.
+**Requirements:** R16, R18.
+**Dependencies:** U11.
+**Files (streaming repo):**
+- `vendor/data_contracts-0.1.0-py3-none-any.whl`
+- `requirements.lock`
+- `contracts/booking-event.contract.yaml`
+- `contracts/examples/{compatible,breaking}/`
+- `Makefile` (`contract-check`, in `make ci`)
+- `tests/infra/test_contract_gate.sh`
+- `docs/plans/` (a KTD entry)
+- `docs/evidence/v0.1.1.md`
+
+**Approach:** work on a feature branch in streaming. Its existing contract tests stay unchanged.
+**Test scenarios:**
+- `contract-check` passes on the real contract and samples.
+- The compatible example (an optional field added to a closed object) exits 0.
+- The breaking example (a required field added, or a money-unit change) exits 1 or 2 and fails `make ci`.
+- A wheel with a wrong hash fails installation.
+
+**Verification:** streaming `make verify` passes, and `v0.1.1.md` records the toolkit version, wheel hash and decisions.
+
+---
+
+## Verification Contract
+
+| Gate | Command | Applies to |
+|---|---|---|
+| Compose rules and negative controls | `make check-compose` | every milestone |
+| Unit and matrix tests | `make test` | M2 onward |
+| Oracle (isolated service) | `make oracle-check` | M4 onward |
+| CLI matrix and gate | `make test-cli` | M5 onward |
+| Build reproducibility and bench | `make release-check` | M6 |
+| Local CI (everything above for completed milestones) | `make ci` | every milestone |
+| Streaming consumer | streaming `make ci` / `make verify` | M6 |
+
+Each milestone writes `docs/evidence/m<N>.md` with the commit, the dirty flag, versions and in-run conditions. A check that did not run is recorded as `pending: <reason>`. Hosted CI is pending.
+
+## Definition of Done
+
+- Every R1-R19 has a passing unit and evidence, or is pending with a reason.
+- The doc's test-matrix rows each map to fixtures.
+- `make ci` passes from a clean clone, and streaming `make verify` passes with the toolkit gate.
+- Decisions are recorded in this plan's KTDs.
+- No dead code, disabled tests or scratch-only scripts remain.
+- Docs are synced and `DC/STATUS.md` is updated.
