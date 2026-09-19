@@ -18,7 +18,8 @@ RUN_PROJECT := bash scripts/run_project.sh
 RAW := docs/evidence/raw
 STAMP := $(shell date -u +%Y%m%dT%H%M%SZ)
 FACTS ?= $(RAW)/facts-$(STAMP)
-BASE_IMAGE := python:3.12-slim-trixie@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+# The pinned base, read from the Dockerfile so a re-pin cannot leave the lock on another base.
+BASE_IMAGE := $(shell sed -n 's/^FROM \(python[^ ]*@sha256:[0-9a-f]\{64\}\) AS base$$/\1/p' Dockerfile)
 UV := uv==0.13.0
 
 .PHONY: help build down facts check-compose test-py test-host oracle-check evidence-header ci ci-steps \
@@ -76,6 +77,7 @@ ci-steps: build
 # Both locks, resolved for the image's platform in a capped, labelled one-off of the pinned base
 # image (no dev image needed, so a fresh clone can lock before its first build; KTD13).
 lock:
+	test -n "$(BASE_IMAGE)"
 	$(EXCLUSIVE) lock -- docker run --rm --cpus 1 --memory 1280m --memory-swap 1280m \
 		--label jobs.team=dc --label jobs.repo=data-contracts-toolkit --user $(UID):$(GID) \
 		-e HOME=/tmp -v "$(CURDIR):/workspace" -w /workspace $(BASE_IMAGE) sh -c '\

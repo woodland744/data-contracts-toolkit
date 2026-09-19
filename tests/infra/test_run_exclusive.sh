@@ -12,7 +12,8 @@ export UID GID="${GID:-$(id -g)}"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 pass() { echo "ok: $*"; }
 holders=()
-image=python:3.12-slim-trixie@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+image=$(sed -n 's/^FROM \(python[^ ]*@sha256:[0-9a-f]\{64\}\) AS base$/\1/p' Dockerfile)
+[ -n "$image" ] || { echo "FAIL: no pinned base image in the Dockerfile" >&2; exit 1; }
 # A private lock file, so the wrapper under test takes a lock of its own even when
 # make test-host runs this script under an outer run_exclusive.sh.
 mkdir -p "$repo/docs/evidence/raw"

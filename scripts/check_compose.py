@@ -21,7 +21,7 @@ from facts import read_json, read_processes
 
 PROJECT = "dc-data-contracts-toolkit"
 # The interactive project, or a run project from scripts/run_project.sh.
-PROJECT_NAME = re.compile(r"dc-data-contracts-toolkit(-run-[a-z0-9]+-[0-9]{8}t[0-9]{6}z-[0-9a-f]{6})?(?![\s\S])")
+PROJECT_NAME = re.compile(re.escape(PROJECT) + r"(-run-[a-z0-9]+-[0-9]{8}t[0-9]{6}z-[0-9a-f]{6})?(?![\s\S])")
 LABELS = {"jobs.team": "dc", "jobs.repo": "data-contracts-toolkit"}
 
 # KTD2: service -> profile. Both run as the host uid:gid.
@@ -69,6 +69,11 @@ def is_socket(path):
 
 def inside(path, root):
     return path == root or path.startswith(root.rstrip("/") + "/")
+
+
+def relative_to_repo(path, repo_root):
+    """The repo-relative form of a path inside the repo; any other path unchanged."""
+    return path[len(repo_root.rstrip("/")) + 1:] if inside(path, repo_root) else path
 
 
 def check_host_path(fail, where, source, target, repo_root):
@@ -147,8 +152,7 @@ def check_service_isolation(fail, name, svc, repo_root):
 def check_oracle_mounts(fail, svc, repo_root):
     """KTD8: the oracle mounts exactly ORACLE_MOUNTS, every one a read-only bind."""
     mounts = svc.get("volumes") or []
-    pinned = {(m.get("source", "")[len(repo_root.rstrip("/")) + 1:] if inside(m.get("source", ""), repo_root) else
-               m.get("source"), m.get("target")) for m in mounts}
+    pinned = {(relative_to_repo(m.get("source", ""), repo_root), m.get("target")) for m in mounts}
     if (pinned != ORACLE_MOUNTS or len(mounts) != len(ORACLE_MOUNTS)
             or not all(m.get("type") == "bind" and m.get("read_only") for m in mounts)):
         fail("oracle_mounts", "the oracle's mounts differ from the pinned set or are not all read-only")

@@ -32,6 +32,16 @@ mutate() {  # mutate FILE OLD NEW: OLD must occur exactly once in the clone's FI
   ! git -C "$scratch/repo" diff --quiet || { echo "FAIL: $1: the mutation changed nothing" >&2; exit 1; }
 }
 
+verdict() {  # verdict NAME FAILED_AT_EXPECTED EXPECTED STATUS REPORT: count the control, then restore
+  if [ "$2" = yes ]; then
+    echo "ok: $1 fails at: $3"
+  else
+    echo "FAIL: $1: exit $4, expected failure text not found (see $5)" >&2
+    failures=$((failures + 1))
+  fi
+  restore "$1"
+}
+
 restore() {  # restore NAME: put the clone back to HEAD, or stop the run
   git -C "$scratch/repo" checkout --quiet -- .
   if ! git -C "$scratch/repo" diff --quiet; then
@@ -42,7 +52,7 @@ restore() {  # restore NAME: put the clone back to HEAD, or stop the run
 
 # control NAME FILE OLD NEW TEST EXPECTED_TEXT [ENV=VALUE...]: TEST is a pytest node id
 control() {
-  local name=$1 file=$2 old=$3 new=$4 test=$5 expected=$6 status
+  local name=$1 file=$2 old=$3 new=$4 test=$5 expected=$6 status hit=no
   shift 6
   mutate "$file" "$old" "$new"
   set +e
@@ -53,18 +63,15 @@ control() {
   # the line pytest marks with ">" is where the test failed; it must be the assertion under test
   grep -E '^>' "$out/$name.txt" > "$out/$name.failed-at" || true
   if [ "$status" -ne 0 ] && grep -q "FAILED" "$out/$name.txt" && grep -qF -- "$expected" "$out/$name.failed-at"; then
-    echo "ok: $name fails at: $expected"
-  else
-    echo "FAIL: $name: exit $status, expected failure text not found (see $out/$name.txt)" >&2
-    failures=$((failures + 1))
+    hit=yes
   fi
-  restore "$name"
+  verdict "$name" "$hit" "$expected" "$status" "$out/$name.txt"
 }
 
 # host_control NAME FILE OLD NEW EXPECTED_TEXT CMD...: CMD runs on the host with ERREXIT_SOURCE
 # pointing at the mutated clone, and must exit nonzero with EXPECTED_TEXT in its output
 host_control() {
-  local name=$1 file=$2 old=$3 new=$4 expected=$5 status
+  local name=$1 file=$2 old=$3 new=$4 expected=$5 status hit=no
   shift 5
   mutate "$file" "$old" "$new"
   set +e
@@ -72,10 +79,7 @@ host_control() {
   status=$?
   set -e
   if [ "$status" -ne 0 ] && grep -qF -- "$expected" "$out/$name.txt"; then
-    echo "ok: $name fails at: $expected"
-  else
-    echo "FAIL: $name: exit $status, expected failure text not found (see $out/$name.txt)" >&2
-    failures=$((failures + 1))
+    hit=yes
   fi
-  restore "$name"
+  verdict "$name" "$hit" "$expected" "$status" "$out/$name.txt"
 }

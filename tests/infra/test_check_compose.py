@@ -132,8 +132,7 @@ def add_volume(service, source, target="/x", kind="bind"):
 
 def top_level(kind, name, spec):
     def change(cfg):
-        cfg.setdefault(kind, {})[name] = {"labels": {"jobs.team": "dc", "jobs.repo": "data-contracts-toolkit"},
-                                          **spec}
+        cfg.setdefault(kind, {})[name] = {"labels": dict(check_compose.LABELS), **spec}
 
     return change
 
@@ -517,3 +516,10 @@ def test_unreadable_facts_exit_2_without_echoing_their_content(tmp_path):
     assert result.returncode == 2
     assert "ERROR reading facts: host.json" in result.stderr
     assert canary not in result.stdout + result.stderr
+
+
+def test_run_exclusive_uses_the_same_track_budget():
+    """The host preflight (bash) and this checker hold the budget separately; they must agree."""
+    lines = (REPO / "scripts" / "run_exclusive.sh").read_bytes().decode("utf-8").split("\n")
+    assert [line for line in lines if line.startswith("BUDGET_")] == [
+        f"BUDGET_CPUS={check_compose.BUDGET_CPUS}", f"BUDGET_MIB={check_compose.BUDGET_MIB}"]

@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Collect Docker facts on the host, where the Docker CLI is (dev has no Docker socket).
 # Writes a new facts directory for scripts/check_compose.py and scripts/evidence.py:
-#   compose.json, negative/<reason>.json, host.json, containers.json, processes.jsonl,
-#   stats.jsonl, images.json
+#   compose.json, negative/<reason>.json, host.json, containers.json, processes.jsonl, images.json
 # containers.json covers every running jobs.team=dc container (the track budget is shared)
 # plus any container of this compose project, labelled or not.
 # Usage: bash scripts/docker_facts.sh OUT_DIR   (OUT_DIR must not exist yet)
@@ -60,13 +59,10 @@ ids=$( { docker ps -q --no-trunc --filter label=jobs.team=dc
 if [ -z "$ids" ]; then
   echo '[]' > "$out/containers.json"
   : > "$out/processes.jsonl"
-  : > "$out/stats.jsonl"
   exit 0
 fi
 # shellcheck disable=SC2086
 docker inspect $ids > "$out/containers.json"
-# shellcheck disable=SC2086
-docker stats --no-stream --format '{{json .}}' $ids > "$out/stats.jsonl"
 
 # Every process in each container's cgroup, read from the host /proc: the uid the kernel
 # reports and its resident memory, plus the kernel-enforced limits and memory.events

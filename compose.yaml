@@ -14,8 +14,7 @@ x-build-labels: &build-labels
 # Every container and network also carries its run's owner token: a teardown removes a run project
 # only if all of it carries the token of the run tearing it down.
 x-labels: &labels
-  jobs.team: dc
-  jobs.repo: data-contracts-toolkit
+  <<: *build-labels
   jobs.run: "${DCT_RUN_OWNER:-interactive}"
 
 services:

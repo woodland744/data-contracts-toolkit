@@ -101,6 +101,7 @@ set -e
   || fail "tearing down $c failed: $(cat "$work/down-c.log")"
 
 # Stub part.
+project_of() { sed -n 's/^run_project: \(dc-[a-z0-9-]*\)$/\1/p' "$1"; }  # the run project a log names
 mkdir -p "$work/bin"
 cat > "$work/bin/docker" <<'SHIM'
 #!/usr/bin/env bash
@@ -139,7 +140,7 @@ set +e
 shim bash scripts/run_project.sh stub no-such-target > "$work/stub.log" 2>&1
 stub_status=$?
 set -e
-project=$(sed -n 's/^run_project: \(dc-[a-z0-9-]*\)$/\1/p' "$work/stub.log")
+project=$(project_of "$work/stub.log")
 downs=$(grep -c " down " "$work/shim.log" || true)
 if [ "$stub_status" -ne 0 ] && [[ "$project" =~ ^dc-data-contracts-toolkit-run-stub- ]] && [ "$downs" -eq 1 ] \
    && grep -q -- "-p $project --profile \* down -v" "$work/shim.log"; then
@@ -157,7 +158,7 @@ SHIM_LOG="$work/shim.log" PATH="$work/bin:$PATH" timeout --preserve-status -s IN
   bash scripts/run_project.sh intr -f "$work/sleeper.mk" sleeper > "$work/intr.log" 2>&1
 intr_status=$?
 set -e
-project=$(sed -n 's/^run_project: \(dc-[a-z0-9-]*\)$/\1/p' "$work/intr.log")
+project=$(project_of "$work/intr.log")
 if [ "$intr_status" -eq 130 ] && [[ "$project" =~ ^dc-data-contracts-toolkit-run-intr- ]] \
    && grep -q -- "-p $project --profile \* down -v" "$work/shim.log" && grep -q "torn down" "$work/intr.log"; then
   pass "an interrupted run tears down its project from the trap and re-raises SIGINT (exit $intr_status)"
@@ -176,7 +177,7 @@ start_long() {  # start_long NAME [DELAY]: sets runner, project, pgid_file
     bash scripts/run_project.sh "$1" -f "$work/long.mk" long PGID_FILE="$pgid_file" > "$work/$1.log" 2>&1 &
   runner=$!
   for _ in $(seq 100); do [ -s "$pgid_file" ] && break; sleep 0.1; done
-  project=$(sed -n 's/^run_project: \(dc-[a-z0-9-]*\)$/\1/p' "$work/$1.log")
+  project=$(project_of "$work/$1.log")
 }
 
 # Liveness is the run's flock, not its PID: with the run's shell SIGKILLed, make still holds the
@@ -241,7 +242,7 @@ set +e
 timeout --preserve-status -s TERM 60 bash scripts/run_project.sh kill -f "$work/killed.mk" killed > "$work/kill.log" 2>&1
 kill_status=$?
 set -e
-project=$(sed -n 's/^run_project: \(dc-[a-z0-9-]*\)$/\1/p' "$work/kill.log")
+project=$(project_of "$work/kill.log")
 started=$(grep -c "run-project-killtest" "$work/kill.log" || true)
 if [ "$kill_status" -eq 143 ] && [ -n "$project" ] && [ "$started" -gt 0 ] && [ -z "$(state "$project")" ] \
    && grep -qE '^[0-9a-f]{12,64}$' "docs/evidence/raw/teardown-$project.log" \
