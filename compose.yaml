@@ -1,0 +1,72 @@
+name: dc-data-contracts-toolkit
+# The interactive project. CI and other runs override the name with
+# COMPOSE_PROJECT_NAME=dc-data-contracts-toolkit-run-<kind>-<stamp>-<random> through
+# scripts/run_project.sh, so each run's containers and network are its own (KTD2).
+#
+# Budget (KTD2): dev 1.00 CPU / 1280 MiB, oracle 0.20 CPU / 256 MiB; both together 1.20 CPUs and
+# 1536 MiB, within the track's 3 CPUs and 5 GiB, which scripts/check_compose.py enforces over every
+# running jobs.team=dc container. Swap is capped at the memory limit.
+
+x-build-labels: &build-labels
+  jobs.team: dc
+  jobs.repo: data-contracts-toolkit
+
+# Every container and network also carries its run's owner token: a teardown removes a run project
+# only if all of it carries the token of the run tearing it down.
+x-labels: &labels
+  jobs.team: dc
+  jobs.repo: data-contracts-toolkit
+  jobs.run: "${DCT_RUN_OWNER:-interactive}"
+
+services:
+  dev:
+    build:
+      context: .
+      target: dev
+      args:
+        UID: "${UID:-1000}"
+        GID: "${GID:-1000}"
+      labels: *build-labels
+    image: dc-data-contracts-toolkit-dev:local
+    profiles: [tools]
+    user: "${UID:-1000}:${GID:-1000}"
+    init: true
+    cpus: 1.00
+    mem_limit: 1280m
+    memswap_limit: 1280m
+    labels: *labels
+    working_dir: /workspace
+    environment:
+      TZ: UTC
+    volumes:
+      - .:/workspace
+
+  # The oracle (KTD8): its own scripts and the hand-written matrix, read-only, nothing else. No
+  # repo mount and no src/; its image has jsonschema (its own lock) and none of this package.
+  oracle:
+    build:
+      context: .
+      target: oracle
+      args:
+        UID: "${UID:-1000}"
+        GID: "${GID:-1000}"
+      labels: *build-labels
+    image: dc-data-contracts-toolkit-oracle:local
+    profiles: [tools]
+    user: "${UID:-1000}:${GID:-1000}"
+    init: true
+    cpus: 0.20
+    mem_limit: 256m
+    memswap_limit: 256m
+    labels: *labels
+    working_dir: /oracle
+    environment:
+      TZ: UTC
+    command: ["python", "-I", "/oracle/bin/check.py"]
+    volumes:
+      - ./oracle:/oracle/bin:ro
+      - ./tests/compatibility-matrix:/oracle/matrix:ro
+
+networks:
+  default:
+    labels: *labels

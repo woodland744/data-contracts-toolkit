@@ -1,0 +1,92 @@
+# Command surface (U1). Everything runs in containers; the host needs Docker, Compose and git.
+# Scripts are called through their interpreter because the workspace mount drops exec bits.
+
+# Recipes run in bash with errexit and pipefail. A command substitution inside an argument is
+# not checked even then, so a recipe assigns it to a variable first (workspace CLAUDE.md).
+SHELL := bash
+.SHELLFLAGS := -euo pipefail -O inherit_errexit -c
+
+export UID := $(shell id -u)
+export GID := $(shell id -g)
+
+COMPOSE := docker compose
+DEV := $(COMPOSE) run --rm --no-deps dev
+EXCLUSIVE := bash scripts/run_exclusive.sh
+# CI runs in a compose project of its own and tears down only that project (KTD2); the *-steps
+# targets are what runs inside it.
+RUN_PROJECT := bash scripts/run_project.sh
+RAW := docs/evidence/raw
+STAMP := $(shell date -u +%Y%m%dT%H%M%SZ)
+FACTS ?= $(RAW)/facts-$(STAMP)
+BASE_IMAGE := python:3.12-slim-trixie@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+UV := uv==0.13.0
+
+.PHONY: help build down facts check-compose test-py test-host oracle-check evidence-header ci ci-steps \
+	lock m0-controls m0-controls-steps
+
+help:
+	@echo "build ci check-compose test-py test-host oracle-check m0-controls lock down"
+
+build:
+	$(COMPOSE) --profile '*' build
+
+# The interactive project only; run projects tear themselves down (scripts/run_project.sh).
+down:
+	$(COMPOSE) --profile '*' down -v --remove-orphans
+
+# One facts directory per make run; targets in the same run (make ci) share it.
+facts:
+	test -d $(FACTS) || bash scripts/docker_facts.sh $(FACTS)
+
+check-compose: facts
+	$(EXCLUSIVE) check-compose -- $(DEV) python scripts/check_compose.py --facts $(FACTS)
+
+# The compose tests read the live `docker compose config` from the facts directory.
+test-py: facts
+	$(EXCLUSIVE) test-py -- $(DEV) env DCT_FACTS=$(FACTS) python -m pytest
+
+# Host-side tests: they need the Docker CLI, so they cannot run in dev.
+test-host:
+	$(EXCLUSIVE) test-host -- bash tests/infra/test_run_exclusive.sh
+	bash tests/infra/test_errexit.sh
+	bash tests/infra/test_teardown.sh
+	bash tests/infra/test_scratch.sh
+	bash tests/infra/test_run_project.sh
+	bash tests/infra/test_oracle_isolation.sh
+
+# The oracle container (KTD8): its isolation check (M0); the differential check arrives in U9.
+oracle-check:
+	$(EXCLUSIVE) --starts oracle oracle-check -- $(COMPOSE) run --rm --no-deps oracle
+
+evidence-header:
+	$(EXCLUSIVE) evidence-header -- $(DEV) python scripts/evidence.py header \
+		--facts $(FACTS) --out $(RAW)/header-$(STAMP).json $(CHECKS)
+
+# Local CI: each step must exit 0 before the next runs, so the header lists them as passed.
+ci:
+	$(RUN_PROJECT) ci ci-steps
+ci-steps: build
+	$(MAKE) check-compose FACTS=$(FACTS)
+	$(MAKE) test-py FACTS=$(FACTS)
+	$(MAKE) test-host
+	$(MAKE) oracle-check
+	$(MAKE) evidence-header FACTS=$(FACTS) STAMP=$(STAMP) \
+		CHECKS="--check check-compose=passed --check test-py=passed --check test-host=passed --check oracle-check=passed"
+
+# Both locks, resolved for the image's platform in a capped, labelled one-off of the pinned base
+# image (no dev image needed, so a fresh clone can lock before its first build; KTD13).
+lock:
+	$(EXCLUSIVE) lock -- docker run --rm --cpus 1 --memory 1280m --memory-swap 1280m \
+		--label jobs.team=dc --label jobs.repo=data-contracts-toolkit --user $(UID):$(GID) \
+		-e HOME=/tmp -v "$(CURDIR):/workspace" -w /workspace $(BASE_IMAGE) sh -c '\
+		pip install -q --user $(UV) && \
+		for name in requirements requirements-oracle; do \
+			/tmp/.local/bin/uv pip compile --quiet --generate-hashes --python-version 3.12 \
+				--python-platform x86_64-unknown-linux-gnu --no-header -o $$name.lock $$name.in || exit 1; \
+		done'
+
+# Mutation controls in a scratch clone of HEAD (scripts/m0_controls.sh), in a run project.
+m0-controls:
+	$(RUN_PROJECT) m0 m0-controls-steps
+m0-controls-steps: facts
+	$(EXCLUSIVE) m0-controls -- bash scripts/m0_controls.sh $(FACTS)

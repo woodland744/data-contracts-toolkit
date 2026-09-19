@@ -175,6 +175,44 @@ All decided by team lead (autonomous) unless marked otherwise.
   - two CI examples: a compatible optional-field change, and a required-field or semantic break that must exit nonzero.
   Streaming's own contract tests stay, because the toolkit supplements them and does not replace them (requirement doc, "Consuming repositories").
 
+M0 decisions (implementer, autonomous, 2026-10-14):
+
+- KTD13. **Toolchain details.**
+  - `Dockerfile` has three stages on the one pinned base: `base` (the host-UID `app` user), `dev` (Debian `locales=2.41-12+deb13u4` with en_US.UTF-8 and tr_TR.UTF-8, then `requirements.lock`) and `oracle` (`requirements-oracle.lock` only).
+  - The new pins, resolved on 2026-10-14, are `build 1.6.1`, `hatchling 1.32.4` and `ruamel.yaml 0.19.1` (`docs/decisions/0001-toolchain-pins.md`).
+  - `make lock` runs uv 0.13.0 in a capped, labelled one-off of the pinned base image under `run_exclusive.sh`, so locking needs no dev image.
+  - pytest runs with `--import-mode=importlib`, so test modules may share a basename.
+- KTD14. **The `oracle` service exists from M0.**
+  - It runs at 0.20 CPU and 256m (swap equal) as the host user, in the `tools` profile.
+  - It mounts `oracle/` at `/oracle/bin` and `tests/compatibility-matrix/` at `/oracle/matrix`, both read-only.
+  - Its M0 check (`oracle/check.py`) proves four things: the mount set; that `data_contracts` cannot be imported; that no `data_contracts` directory or `pyproject.toml` exists anywhere on the filesystem; and the jsonschema pin.
+  - `tests/infra/test_oracle_isolation.sh` shows that the check fails when `src/` is mounted under `/oracle`, or when the package is mounted into site-packages.
+  - U9 adds the walk by content (an image manifest, as in streaming KTD57) and the differential check.
+- KTD15. **Compose-check adaptations** (`scripts/check_compose.py`, from streaming).
+  - Services and budget:
+    - dev and the oracle both run as the host user in the `tools` profile.
+    - The checked combinations are `dev`, `oracle` and `tools` (both together: 1.20 CPUs, 1536 MiB).
+    - The running total over every `jobs.team=dc` container is inclusive at 3.00 CPUs and 5120 MiB.
+  - Mounts, ports and resources:
+    - Only dev may bind the repo root. Any other service binding it, or a directory above it, fails `repo_mount`.
+    - Published ports are not allowed: `ports` is outside the allowlist, and running `PortBindings` fail `port_published`.
+    - No external volume or network is allowed.
+  - Negatives: eleven are required, each rendered from `tests/infra/negative/<reason>.yaml`:
+    - bind_outside_repo, cap_add, docker_socket, host_network, oracle_mounts, over_budget;
+    - privileged, repo_mount, swap_not_capped, unlabelled, user_mismatch.
+  - Restarts: no stack is long-lived, so there is no identity baseline. Any `RestartCount` fails `container_restarted`.
+  - Unreadable facts exit 2 and name the file and the error type, never the content.
+- KTD16. **The teardown is proven.**
+  - `run_project.sh down` tears down through `scripts/lib_teardown.sh` in three steps. It stops every container labelled with the project, including one-offs that `down` leaves running. It then runs `down -v --remove-orphans`. Finally it fails unless no container, network or volume of the project is left.
+  - The last line of `docs/evidence/raw/teardown-<project>.log` is the teardown proof.
+  - If ownership cannot be confirmed, for example because a docker call failed, `down` refuses with exit 3.
+- KTD17. **errexit and controls.**
+  - Make recipes run under `bash -euo pipefail -O inherit_errexit`.
+  - `tests/infra/test_errexit.sh` fails one chosen docker or git call in each of `docker_facts.sh`, `run_exclusive.sh`, `run_project.sh down` and `lib_teardown.sh`, and each case has a control that passes.
+  - `scripts/m0_controls.sh` runs mutation controls in a marked scratch clone of HEAD (`scripts/controls.sh`, `scripts/scratch.sh`). Each mutation must fail its guarding test at the assertion under test.
+  - Shell mutations go through `host_control` with `ERREXIT_SOURCE` pointing at the clone.
+- KTD18. **Evidence headers record the pins as the run sees them.** `scripts/evidence.py header` adds the pinned base image, the SHA-256 of both lock files and the versions the dev process imports for jsonschema, ruamel.yaml, pytest, build and hatchling. Errors from `env-check` never echo the time zone or locale value they rejected.
+
 ### High-Level Technical Design
 
 ```mermaid

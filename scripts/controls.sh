@@ -1,0 +1,81 @@
+# Mutation controls in a scratch clone of HEAD (sourced; ported from streaming-reference-platform).
+# `controls_setup NAME` makes docs/evidence/raw/NAME-<stamp>/ and a marked, locked scratch clone.
+# `control` changes one text of the clone, runs the pytest node that guards it in dev, and requires
+# it to fail at the assertion under test (the line pytest marks with ">" contains EXPECTED_TEXT).
+# `host_control` does the same for a host-side test script, requiring its output to contain
+# EXPECTED_TEXT. Both then restore the clone with git and verify the restore; a failed restore
+# stops the run. The caller sets -euo pipefail and inherit_errexit, and runs from the repo root.
+
+controls_setup() {  # controls_setup NAME
+  repo=$(pwd)
+  export UID GID="${GID:-$(id -g)}"
+  out="docs/evidence/raw/$1-$(date -u +%Y%m%dT%H%M%SZ)"
+  mkdir -p "$out"
+  # shellcheck source=scripts/scratch.sh
+  source "$repo/scripts/scratch.sh"
+  scratch_reclaim "$repo/docs/evidence/raw"   # leftovers of controls that died without their trap
+  scratch_create "$repo/docs/evidence/raw"     # marked and locked for this run's lifetime
+  trap 'scratch_release' EXIT
+  git clone --quiet --local "$repo" "$scratch/repo"
+  scratch_rel=${scratch#"$repo"/}
+  clone_rel=$scratch_rel/repo
+  failures=0
+}
+
+mutate() {  # mutate FILE OLD NEW: OLD must occur exactly once in the clone's FILE
+  local path="$scratch/repo/$1" text rest
+  text=$(cat "$path"; printf x)   # the x keeps trailing newlines through the substitution
+  text=${text%x}
+  rest=${text//"$2"/}
+  [ $(( (${#text} - ${#rest}) / ${#2} )) -eq 1 ] || { echo "FAIL: $1: the mutated text must occur exactly once" >&2; exit 1; }
+  printf '%s' "${text/"$2"/"$3"}" > "$path"
+  ! git -C "$scratch/repo" diff --quiet || { echo "FAIL: $1: the mutation changed nothing" >&2; exit 1; }
+}
+
+restore() {  # restore NAME: put the clone back to HEAD, or stop the run
+  git -C "$scratch/repo" checkout --quiet -- .
+  if ! git -C "$scratch/repo" diff --quiet; then
+    echo "FAIL: restoring the clone after $1 failed; stopping" >&2
+    exit 1
+  fi
+}
+
+# control NAME FILE OLD NEW TEST EXPECTED_TEXT [ENV=VALUE...]: TEST is a pytest node id
+control() {
+  local name=$1 file=$2 old=$3 new=$4 test=$5 expected=$6 status
+  shift 6
+  mutate "$file" "$old" "$new"
+  set +e
+  docker compose run --rm --no-deps dev env "$@" sh -c 'cd "$1" && python -m pytest -q -x "$2" > "$3" 2>&1' \
+    sh "$clone_rel" "$test" "/workspace/$out/$name.txt" > "$out/$name.run.log" 2>&1
+  status=$?
+  set -e
+  # the line pytest marks with ">" is where the test failed; it must be the assertion under test
+  grep -E '^>' "$out/$name.txt" > "$out/$name.failed-at" || true
+  if [ "$status" -ne 0 ] && grep -q "FAILED" "$out/$name.txt" && grep -qF -- "$expected" "$out/$name.failed-at"; then
+    echo "ok: $name fails at: $expected"
+  else
+    echo "FAIL: $name: exit $status, expected failure text not found (see $out/$name.txt)" >&2
+    failures=$((failures + 1))
+  fi
+  restore "$name"
+}
+
+# host_control NAME FILE OLD NEW EXPECTED_TEXT CMD...: CMD runs on the host with ERREXIT_SOURCE
+# pointing at the mutated clone, and must exit nonzero with EXPECTED_TEXT in its output
+host_control() {
+  local name=$1 file=$2 old=$3 new=$4 expected=$5 status
+  shift 5
+  mutate "$file" "$old" "$new"
+  set +e
+  ERREXIT_SOURCE="$scratch/repo" "$@" > "$out/$name.txt" 2>&1
+  status=$?
+  set -e
+  if [ "$status" -ne 0 ] && grep -qF -- "$expected" "$out/$name.txt"; then
+    echo "ok: $name fails at: $expected"
+  else
+    echo "FAIL: $name: exit $status, expected failure text not found (see $out/$name.txt)" >&2
+    failures=$((failures + 1))
+  fi
+  restore "$name"
+}

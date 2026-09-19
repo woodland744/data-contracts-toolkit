@@ -1,0 +1,5 @@
+# Negative control (KTD8): the oracle mounting the repo root, where src/ lives.
+services:
+  oracle:
+    volumes:
+      - .:/repo:ro
