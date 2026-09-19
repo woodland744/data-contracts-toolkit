@@ -60,7 +60,7 @@ oracle-check:
 	$(EXCLUSIVE) --starts oracle oracle-check -- $(COMPOSE) run --rm --no-deps oracle
 
 evidence-header:
-	$(EXCLUSIVE) evidence-header -- $(DEV) python scripts/evidence.py header \
+	$(EXCLUSIVE) evidence-header -- $(DEV) python scripts/evidence.py header --expect-limits 1.00 1280 \
 		--facts $(FACTS) --out $(RAW)/header-$(STAMP).json $(CHECKS)
 
 # Local CI: each step must exit 0 before the next runs, so the header lists them as passed.

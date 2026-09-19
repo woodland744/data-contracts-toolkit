@@ -4,7 +4,8 @@
               locale really activates; print what the runtime reports as JSON
   header      combine host-collected Docker facts (scripts/docker_facts.sh) with git state, the
               toolchain pins as this run sees them, in-run environment checks and check statuses
-              into one JSON header that evidence markdown embeds
+              into one JSON header that evidence markdown embeds; with --expect-limits it also
+              asserts the CPU, memory and swap limits the kernel applies to this container
 
 A check status is exactly `passed`, `failed`, `unavailable` or `pending: <reason>`.
 """
@@ -28,6 +29,7 @@ LOCALES = ["en_US.UTF-8", "tr_TR.UTF-8"]
 STATUS = re.compile(r"(passed|failed|unavailable|pending: \S.*)\Z")
 TOOLS = ["jsonschema", "ruamel.yaml", "pytest", "build", "hatchling"]
 LOCKS = ["requirements.lock", "requirements-oracle.lock"]
+MIB = 1024**2
 FROM_LINE = re.compile(r"^FROM\s+(?:--\S+\s+)*(\S+@sha256:[0-9a-f]{64})", re.IGNORECASE | re.MULTILINE)
 
 # Run in a child per locale: setlocale(LC_ALL, "") raises when the locale is not installed,
@@ -74,10 +76,31 @@ def check_own_locale():
     return active
 
 
-def environment(locales):
-    return {"tz": check_tz(), "process_locale": check_own_locale(),
-            "locales": [check_locale(name) for name in locales],
-            "python": sys.version.split()[0]}
+def check_cgroup(root, cpus, mib):
+    """This process's cgroup v2 limits must be CPUS and MIB, with no swap beyond the memory limit."""
+    try:
+        memory, swap, cpu = ((root / name).read_bytes().decode("ascii").strip()
+                             for name in ("memory.max", "memory.swap.max", "cpu.max"))
+    except (OSError, UnicodeDecodeError):
+        raise CheckFailed("cannot read the cgroup limits") from None
+    quota, _, period = cpu.partition(" ")
+    if memory != str(int(mib) * MIB):
+        raise CheckFailed(f"memory limit is not {mib} MiB")
+    if swap != "0":
+        raise CheckFailed("swap is not capped at the memory limit")
+    if not (quota.isdigit() and period.isdigit()) or abs(int(quota) / int(period) - float(cpus)) > 1e-9:
+        raise CheckFailed(f"CPU limit is not {cpus}")
+    return {"cpus": int(quota) / int(period), "memory_max_mib": int(memory) / MIB, "swap_max_mib": 0.0,
+            "uid": os.getuid(), "gid": os.getgid()}
+
+
+def environment(locales, limits=None, cgroup_root=None):
+    env = {"tz": check_tz(), "process_locale": check_own_locale(),
+           "locales": [check_locale(name) for name in locales],
+           "python": sys.version.split()[0]}
+    if limits:
+        env["cgroup"] = check_cgroup(cgroup_root, *limits)
+    return env
 
 
 def pins(repo):
@@ -131,11 +154,15 @@ def main(argv=None):
     header_p.add_argument("--facts", type=Path, required=True)
     header_p.add_argument("--out", type=Path, required=True)
     header_p.add_argument("--repo", type=Path, default=REPO)
+    header_p.add_argument("--expect-limits", nargs=2, metavar=("CPUS", "MIB"),
+                          help="assert this container's cgroup limits, e.g. 1.00 1280")
+    header_p.add_argument("--cgroup-root", type=Path, default=Path("/sys/fs/cgroup"))
     header_p.add_argument("--check", action="append", type=parse_check, default=[], metavar="NAME=STATUS")
     args = parser.parse_args(argv)
 
     try:
-        env = environment(args.locales or LOCALES)
+        env = environment(args.locales or LOCALES, getattr(args, "expect_limits", None),
+                          getattr(args, "cgroup_root", None))
     except CheckFailed as exc:
         print(f"env-check failed: {exc}", file=sys.stderr)
         return 1

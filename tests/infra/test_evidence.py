@@ -124,3 +124,45 @@ def test_header_reports_each_running_container(tmp_path):
         "cgroup_memory_current_mib": 25.0, "memory_events": {"max": 0, "oom": 0, "oom_kill": 0},
         "rss_mib": 3.0,
     }
+
+
+def fake_cgroup(tmp_path, memory="1342177280", swap="0", cpu="100000 100000"):
+    root = tmp_path / "cgroup"
+    root.mkdir()
+    for name, value in (("memory.max", memory), ("memory.swap.max", swap), ("cpu.max", cpu)):
+        (root / name).write_text(value + "\n", "utf-8")
+    return root
+
+
+def test_header_records_the_limits_this_container_runs_under(tmp_path):
+    """KTD18: the kernel's own limits for this process's cgroup; make ci runs this inside dev."""
+    out = tmp_path / "header.json"
+    result = run("header", "--facts", str(write_facts(tmp_path)), "--out", str(out), "--expect-limits", "1.00", "1280")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert json.loads(out.read_text("utf-8"))["environment"]["cgroup"] == {
+        "cpus": 1.0, "memory_max_mib": 1280.0, "swap_max_mib": 0.0, "uid": os.getuid(), "gid": os.getgid()}
+
+
+@pytest.mark.parametrize(("change", "message"), [
+    ({"memory": "2684354560"}, "memory limit is not 1280 MiB"),
+    ({"memory": "max"}, "memory limit is not 1280 MiB"),
+    ({"swap": "1342177280"}, "swap is not capped at the memory limit"),
+    ({"swap": "max"}, "swap is not capped at the memory limit"),
+    ({"cpu": "200000 100000"}, "CPU limit is not 1.00"),
+    ({"cpu": "max 100000"}, "CPU limit is not 1.00"),
+])
+def test_header_fails_when_the_cgroup_limits_differ(tmp_path, change, message):
+    out = tmp_path / "header.json"
+    result = run("header", "--facts", str(write_facts(tmp_path)), "--out", str(out), "--expect-limits", "1.00", "1280",
+                 "--cgroup-root", str(fake_cgroup(tmp_path, **change)))
+    assert result.returncode == 1
+    assert f"env-check failed: {message}" in result.stderr
+    assert not out.exists()
+
+
+def test_header_with_matching_fake_limits_passes(tmp_path):
+    out = tmp_path / "header.json"
+    result = run("header", "--facts", str(write_facts(tmp_path)), "--out", str(out), "--expect-limits", "1.00", "1280",
+                 "--cgroup-root", str(fake_cgroup(tmp_path)))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert json.loads(out.read_text("utf-8"))["environment"]["cgroup"]["memory_max_mib"] == 1280.0

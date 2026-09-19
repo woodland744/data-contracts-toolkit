@@ -211,7 +211,7 @@ M0 decisions (implementer, autonomous, 2026-10-14):
   - `tests/infra/test_errexit.sh` fails one chosen docker or git call in each of `docker_facts.sh`, `run_exclusive.sh`, `run_project.sh down` and `lib_teardown.sh`, and each case has a control that passes.
   - `scripts/m0_controls.sh` runs mutation controls in a marked scratch clone of HEAD (`scripts/controls.sh`, `scripts/scratch.sh`). Each mutation must fail its guarding test at the assertion under test.
   - Shell mutations go through `host_control` with `ERREXIT_SOURCE` pointing at the clone.
-- KTD18. **Evidence headers record the pins as the run sees them.** `scripts/evidence.py header` adds the pinned base image, the SHA-256 of both lock files and the versions the dev process imports for jsonschema, ruamel.yaml, pytest, build and hatchling. Errors from `env-check` never echo the time zone or locale value they rejected.
+- KTD18. **Evidence headers record the pins as the run sees them.** `scripts/evidence.py header` adds the pinned base image, the SHA-256 of both lock files and the versions the dev process imports for jsonschema, ruamel.yaml, pytest, build and hatchling. With `--expect-limits 1.00 1280` (as `make ci` runs it inside dev) it also reads this container's cgroup v2 `memory.max`, `memory.swap.max` and `cpu.max` and fails unless they are exactly 1280 MiB, 0 and 1.00 CPU, so the header proves in-run that dev is capped with no swap. Errors from `env-check` never echo the time zone or locale value they rejected.
 
 ### High-Level Technical Design
 
