@@ -51,7 +51,7 @@ All decided by team lead (autonomous).
 - **Field paths are JSON Pointers (RFC 6901).** This matches the doc's `/booking_id` example. Governs R3, R7.
 - **Policy is a versioned local file.** It holds the classification vocabulary (default `public`, `internal`, `personal`), the retention domain (default 1-3650 days) and `policy_version` 1. Governs R4.
 - **Integer to number, or any other type change, is review required, never compatible.** Governs R12.
-- **Distribution is a locally built wheel pinned by SHA-256 in the consumer's lock, plus a local annotated git tag.** No index, push or remote. Governs R18.
+- **Distribution is a locally built wheel pinned by SHA-256 in the consumer's lock.** No index, push or remote. **Correction (team lead, 2026-10-14): no git tags, ever. The wheel is versioned by its version field only.** Governs R18.
 
 ### Requirements
 
@@ -108,7 +108,7 @@ All decided by team lead (autonomous).
 ### Dependencies / Assumptions
 
 - `streaming-reference-platform` v0.1.0-local is the integration target. Its integration lands as a v0.1.1 change in that repository, which is still DC's own track.
-- A local annotated tag is acceptable as "tagged" while there is no remote.
+- ~~A local annotated tag is acceptable as "tagged" while there is no remote.~~ Superseded (team lead, 2026-10-14): no git tags are made. The release is identified by the wheel's version field and its SHA-256.
 
 ### Sources / Research
 
@@ -167,9 +167,9 @@ All decided by team lead (autonomous) unless marked otherwise.
   - The build backend (`hatchling`) is hash-locked in `requirements.lock`.
   - `python -m build --wheel --no-isolation` runs in the container from a fresh `git archive` export in a temporary directory, with `SOURCE_DATE_EPOCH` set and file modes normalised, producing `data_contracts-0.1.0-py3-none-any.whl`. No network is used and no stale `build/` state can enter.
   - Two builds, from two separate clean exports, one of them from a fresh clone, must give the same SHA-256.
-  - The release commit is tagged `v0.1.0` locally (annotated, never pushed).
+  - ~~The release commit is tagged `v0.1.0` locally.~~ **Correction (team lead, 2026-10-14): no git tags, ever.** The wheel's version field (`0.1.0`) and its SHA-256 identify the release.
   - Streaming copies the wheel into `vendor/` and pins it in `requirements.lock` with `--hash`.
-- KTD12. **Streaming integration is a v0.1.1 change in `streaming-reference-platform`** made by the DC implementer. It adds:
+- KTD12. **Streaming integration is a v0.1.1 change in `streaming-reference-platform`** made by the DC implementer. **Correction (team lead, 2026-10-14): it goes on a separate streaming branch, `feat/v0.1.1-contracts`, and never touches streaming's `master`.** It adds:
   - `contracts/booking-event.contract.yaml`, an envelope wrapping the existing v1 schema;
   - a `make contract-check` target in `make ci` that runs validate and check-samples;
   - two CI examples: a compatible optional-field change, and a required-field or semantic break that must exit nonzero.
@@ -232,7 +232,7 @@ These were inferred without the user and stay labelled until reviewed:
 | The per-key model misses a cross-field interaction | The subset excludes cross-field keywords, any such keyword is `Unsupported`, and the differential check probes it |
 | Exclusive versus inclusive bounds and integer-versus-number edge cases (for example `exclusiveMinimum: 0` on integers equals `minimum: 1`) | The interval algebra normalises integer domains, and matrix rows cover each edge |
 | ruamel.yaml's safe mode still resolves some YAML 1.2 types | Its resolver output is allowlisted to str, int, Decimal, bool, None, list and dict; other types are rejected, with a test per type |
-| Streaming v0.1.1 work collides with a released repo | A feature branch, explicit pathspecs, and streaming's own `make verify` rerun as evidence |
+| Streaming v0.1.1 work collides with a released repo | The streaming branch `feat/v0.1.1-contracts` only (never `master`; team lead correction, 2026-10-14), explicit pathspecs, and streaming's own `make verify` rerun as evidence |
 
 ---
 
@@ -467,7 +467,7 @@ Exit: JSON and human output agree, exit codes work in a shell pipeline, and the 
 ### Milestone M6 - Package, streaming integration, release (doc step 6)
 
 Exit:
-- A reproducible wheel exists, tagged `v0.1.0` locally.
+- A reproducible wheel exists, versioned `0.1.0` by its version field (no git tag; team lead correction, 2026-10-14).
 - Streaming installs it hash-pinned; its compatible example passes and its breaking example blocks.
 - Performance and matrix reports are published.
 - The release checklist is backed by evidence.
@@ -487,6 +487,8 @@ Exit:
 **Verification:** `m6.md` with the build hashes, the bench and the checklist.
 
 ### U12. Streaming integration (streaming v0.1.1)
+
+**Correction (team lead, 2026-10-14):** this work is done on streaming branch `feat/v0.1.1-contracts`, created from streaming's `master`. It never commits to or merges into streaming's `master`, and no git tag is made.
 
 **Goal:** R18 (consumer side), KTD12.
 **Requirements:** R16, R18.
