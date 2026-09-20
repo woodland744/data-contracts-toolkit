@@ -46,7 +46,7 @@ control example-schema-drifts examples/booking-v1.yaml \
   '    amount_minor: {type: integer, minimum: 0, maximum: 9007199254740991}' \
   '    amount_minor: {type: integer, minimum: 1, maximum: 9007199254740991}' \
   tests/test_examples.py::test_booking_v1_wraps_streamings_schema_unchanged \
-  'assert v1["schema"] == json.loads(VENDORED.read_bytes())'
+  'assert v1["schema"] == vendored'
 
 control v2-opens-the-schema examples/booking-v2.yaml \
   '  additionalProperties: false

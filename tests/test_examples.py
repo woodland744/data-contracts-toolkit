@@ -27,6 +27,11 @@ def load_yaml(path):
 
 
 @pytest.fixture(scope="module")
+def vendored():
+    return json.loads(VENDORED.read_bytes())
+
+
+@pytest.fixture(scope="module")
 def policy():
     return load_yaml(REPO / "policy" / "default.policy.yaml")
 
@@ -50,9 +55,9 @@ def test_the_default_policy_is_the_documented_one(policy):
     }
 
 
-def test_booking_v1_wraps_streamings_schema_unchanged(v1):
+def test_booking_v1_wraps_streamings_schema_unchanged(v1, vendored):
     """The envelope's schema is the vendored streaming schema, value for value."""
-    assert v1["schema"] == json.loads(VENDORED.read_bytes())
+    assert v1["schema"] == vendored
 
 
 def test_booking_v1_identity_and_owner(v1):
@@ -113,10 +118,10 @@ PAYLOAD_CASES = payload_cases()
 
 
 @pytest.mark.parametrize(("name", "expected"), PAYLOAD_CASES, ids=[name for name, _ in PAYLOAD_CASES])
-def test_each_example_payload_gives_its_expected_errors(name, expected):
+def test_each_example_payload_gives_its_expected_errors(name, expected, vendored):
     """jsonschema 2020-12 on the vendored schema: exact (path, rule) pairs, none for a valid sample.
     x-status-by-event-type is an extension the validator does not enforce (docs/supported-subset.md)."""
-    validator = Draft202012Validator(json.loads(VENDORED.read_bytes()))
+    validator = Draft202012Validator(vendored)
     payload = json.loads((EXAMPLES / "payloads" / name).read_bytes())
     errors = sorted(("".join(f"/{p}" for p in e.absolute_path), e.validator) for e in validator.iter_errors(payload))
     assert errors == sorted((e["path"], e["rule"]) for e in expected["errors"])

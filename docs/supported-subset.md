@@ -113,7 +113,7 @@ The first consumer's contract is `streaming-reference-platform/contracts/booking
 | root | `properties` | compared | 13 scalar properties |
 | root | `$defs` | compared | `id` and `timestamp`, both reached by `$ref` |
 | root | `x-status-by-event-type` | review | a cross-field rule that streaming enforces at runtime; the toolkit neither validates nor compares it, and any change needs review |
-| property | `$ref` | compared | `#/$defs/id` (5 properties), `#/$defs/timestamp` (3) |
+| property | `$ref` | compared | `#/$defs/id` (4 properties), `#/$defs/timestamp` (3) |
 | property | `enum` | compared | untyped string enums: `event_type`, `status`, `currency` |
 | property | `const` | compared | `schema_version: {const: 1}`, an untyped integer one-member enum |
 | property | `type` | compared | `integer` on `booking_version` and `amount_minor`; `string` on both `$defs` |

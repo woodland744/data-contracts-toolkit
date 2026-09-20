@@ -10,6 +10,8 @@ is a problem, and the inventory must be free of problems.
 import hashlib
 import json
 import sys
+from collections import Counter
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -107,13 +109,18 @@ def test_every_property_has_a_scalar_type_and_every_reference_is_local():
     const members) is scalar, and each $ref names an existing #/$defs entry."""
     schema = load_vendored()
     defs = schema["$defs"]
+    prefix = "#/$defs/"
+    targets = Counter()
     for name, sub in schema["properties"].items():
         if "$ref" in sub:
-            assert set(sub) == {"$ref"}, name
-            assert sub["$ref"].startswith("#/$defs/") and sub["$ref"][len("#/$defs/"):] in defs, name
-            sub = defs[sub["$ref"][len("#/$defs/"):]]
+            assert set(sub) == {"$ref"} and sub["$ref"].startswith(prefix), name
+            target = sub["$ref"].removeprefix(prefix)
+            assert target in defs, name
+            targets[target] += 1
+            sub = defs[target]
         assert subset.effective_types(sub) <= set(subset.PROPERTY_TYPES), name
         assert subset.effective_types(sub), name
+    assert targets == {"id": 4, "timestamp": 3}  # as docs/supported-subset.md states
 
 
 @pytest.mark.parametrize(("change", "expected"), [
@@ -155,5 +162,4 @@ def test_effective_types(schema, types):
 
 
 def test_effective_types_of_a_decimal_member():
-    from decimal import Decimal
     assert subset.effective_types({"enum": [Decimal("1.5"), 2]}) == {"number", "integer"}

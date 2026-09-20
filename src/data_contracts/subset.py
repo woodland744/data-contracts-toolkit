@@ -4,7 +4,8 @@ A contract schema is a root object whose properties are scalar property schemas.
 has a category and the places it may appear:
 
   compared    part of the compatibility model (normalised, then compared per key)
-  review      checked by payload validation; any difference between two contracts needs review
+  review      checked by payload validation (except format and x-*, which are not asserted); any
+              difference between two contracts needs review
   annotation  ignored by validation and compatibility
   unsupported checked by payload validation where the validator supports it; the compatibility
               evaluator marks it Unsupported, so the decision is review_required (R7, R11)
@@ -104,7 +105,12 @@ def effective_types(schema):
     declared = schema.get("type")
     if declared is not None:
         return set(declared) if isinstance(declared, list) else {declared}
-    members = schema["enum"] if "enum" in schema else [schema["const"]] if "const" in schema else []
+    if "enum" in schema:
+        members = schema["enum"]
+    elif "const" in schema:
+        members = [schema["const"]]
+    else:
+        members = []
     return {_json_type(member) for member in members}
 
 
