@@ -475,9 +475,13 @@ Exit: every supported change category has accepted, rejected and review fixtures
   - an evaluator mutation that treats enum contraction as compatible;
   - a missing bound check;
   - ignoring `additionalProperties: true`.
-- The oracle walk proves `src/` is absent by content.
+- The oracle walk proves `src/` is absent by content, not by name. **Exit criterion (team lead, 2026-10-14):**
+  - The oracle image build writes a manifest of every file it contains, with its path and SHA-256 (as streaming KTD57 does).
+  - The walk allows a file outside `/oracle` only if its path and hash are in that manifest. Under `/oracle`, it allows only the oracle's own scripts and the matrix fixtures.
+  - A copy of a `src/` module under an innocent name and path, inside or outside `/oracle`, must fail the check. `tests/infra/test_oracle_isolation.sh` proves this.
+  - The M0 name checks (no `data_contracts` directory, not importable) stay as a second layer only.
 
-**Verification:** `docs/evidence/m4.md` holds the matrix report and the planted-control results.
+**Verification:** `docs/evidence/m4.md` holds the matrix report, the planted-control results and the content-walk controls (renamed `src/` copies rejected).
 
 ### Milestone M5 - CLI and results (doc step 5)
 

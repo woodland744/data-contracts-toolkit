@@ -80,8 +80,8 @@ def test_header_accepts_the_four_status_forms(tmp_path, status):
 def test_header_rejects_any_other_status(tmp_path, status):
     out = tmp_path / "header.json"
     result = run("header", "--facts", str(write_facts(tmp_path)), "--out", str(out), "--check", f"compose={status}")
+    assert "status must be passed, failed, unavailable or 'pending: <reason>'" in result.stderr, result.stderr
     assert result.returncode == 2
-    assert "status must be passed, failed, unavailable or 'pending: <reason>'" in result.stderr
     assert not out.exists()
 
 

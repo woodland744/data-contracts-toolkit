@@ -327,8 +327,8 @@ def test_other_dc_repo_containers_count_toward_the_budget(tmp_path):
     containers, procs = running(["dev"])
     other = container("dev", project="dc-other-repo", repo="other-repo", cpus=2.1, mib=3840)
     result = run(write_facts(tmp_path, VALID, containers + [other], procs))
+    assert "FAIL over_budget_running: dc containers hold 3.10 CPUs and 5120 MiB" in result.stdout, result.stdout
     assert result.returncode == 1
-    assert "FAIL over_budget_running: dc containers hold 3.10 CPUs and 5120 MiB" in result.stdout
     assert "containers: 1 checked" in result.stdout
     assert "unknown_container" not in result.stdout and "container_user_mismatch" not in result.stdout
 
@@ -338,8 +338,9 @@ def test_other_dc_repo_containers_exactly_at_the_budget_pass(tmp_path):
     containers, procs = running(["dev"])
     at = container("dev", project="dc-other-repo", repo="other-repo", cpus=2.0, mib=3840)
     result = run(write_facts(tmp_path, VALID, containers + [at], procs))
-    assert result.returncode == 0, result.stdout
     assert "running dc total: 3.00 CPUs, 5120 MiB" in result.stdout
+    assert "FAIL over_budget_running" not in result.stdout, result.stdout
+    assert result.returncode == 0, result.stdout
     for cpus, mib in ((2.01, 3840), (2.0, 3841)):
         over = container("dev", project="dc-other-repo", repo="other-repo", cpus=cpus, mib=mib)
         tmp = tmp_path / f"{cpus}-{mib}"
@@ -440,6 +441,22 @@ def test_running_container_violation_fails(tmp_path, reason, change):
     assert f"FAIL {reason}:" in result.stdout
 
 
+def test_uncapped_swap_is_reported_with_its_values(tmp_path):
+    """The swap rule's own line, before any exit code: a control that disables it fails here."""
+    result = run(write_facts(tmp_path, mutated(svc("dev", memswap_limit=str(2 * 1280 * MIB)))))
+    assert "FAIL swap_not_capped: dev memswap_limit 2684354560 != mem_limit 1342177280" in result.stdout, result.stdout
+    assert result.returncode == 1
+
+
+def test_a_restarted_container_fails_with_its_count(tmp_path):
+    containers, procs = running(["dev"])
+    containers[0]["RestartCount"] = 2
+    result = run(write_facts(tmp_path, VALID, containers, procs))
+    assert f"FAIL container_restarted: {LIVE}-dev-1 restarted 2 time(s); memory.events were reset" in result.stdout, \
+        result.stdout
+    assert result.returncode == 1
+
+
 def test_process_running_as_another_uid_fails(tmp_path):
     containers, procs = running(["dev", "oracle"])
     procs[1]["procs"][0]["uid"] = 0
@@ -481,8 +498,8 @@ def test_negative_control_that_passes_fails_the_check(tmp_path):
 def test_negative_control_failing_for_another_reason_fails_the_check(tmp_path):
     negatives = {**all_negatives(), "privileged": mutated(add_volume("dev", "/var/run/docker.sock"))}
     result = run(write_facts(tmp_path, VALID, negatives=negatives))
+    assert "negative privileged: NOT rejected for privileged (got docker_socket)" in result.stdout, result.stdout
     assert result.returncode == 1
-    assert "negative privileged: NOT rejected for privileged (got docker_socket)" in result.stdout
 
 
 @pytest.mark.parametrize("name", ["dc-data-contracts-toolkit",

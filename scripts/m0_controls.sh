@@ -15,32 +15,36 @@ compose_env=("DCT_FACTS=/workspace/$facts")
 control swap-not-checked scripts/check_compose.py \
   '        elif svc.get("memswap_limit") != svc["mem_limit"]:' \
   '        elif False:' \
-  tests/infra/test_check_compose.py::test_live_config_passes \
-  'assert result.returncode == 0, result.stdout + result.stderr' "${compose_env[@]}"
+  tests/infra/test_check_compose.py::test_uncapped_swap_is_reported_with_its_values \
+  'assert "FAIL swap_not_capped: dev memswap_limit 2684354560 != mem_limit 1342177280" in result.stdout' \
+  "${compose_env[@]}"
 
 control running-total-counts-only-this-project scripts/check_compose.py \
   '            continue  # another dc repo or project: it counts toward the track budget only' \
   '            total_cpus -= cpus; total_mib -= mem / 1024**2; continue' \
   tests/infra/test_check_compose.py::test_other_dc_repo_containers_count_toward_the_budget \
-  'assert result.returncode == 1' "${compose_env[@]}"
+  'assert "FAIL over_budget_running: dc containers hold 3.10 CPUs and 5120 MiB" in result.stdout' \
+  "${compose_env[@]}"
 
 control budget-exclusive scripts/check_compose.py \
   '    if total_cpus > BUDGET_CPUS + 1e-9 or total_mib > BUDGET_MIB:' \
   '    if total_cpus >= BUDGET_CPUS or total_mib >= BUDGET_MIB:' \
   tests/infra/test_check_compose.py::test_other_dc_repo_containers_exactly_at_the_budget_pass \
-  'assert result.returncode == 0, result.stdout' "${compose_env[@]}"
+  'assert "FAIL over_budget_running" not in result.stdout' "${compose_env[@]}"
 
 control negative-any-reason scripts/check_compose.py \
   '        details = [d for r, d in found if r == reason]' \
   '        details = [d for r, d in found]' \
   tests/infra/test_check_compose.py::test_negative_control_failing_for_another_reason_fails_the_check \
-  'assert result.returncode == 1' "${compose_env[@]}"
+  'assert "negative privileged: NOT rejected for privileged (got docker_socket)" in result.stdout' \
+  "${compose_env[@]}"
 
 control restart-ignored scripts/check_compose.py \
   '        if c.get("RestartCount"):' \
   '        if False:' \
-  "tests/infra/test_check_compose.py::test_running_container_violation_fails[container_restarted-<lambda>]" \
-  'assert result.returncode == 1' "${compose_env[@]}"
+  tests/infra/test_check_compose.py::test_a_restarted_container_fails_with_its_count \
+  'assert f"FAIL container_restarted: {LIVE}-dev-1 restarted 2 time(s); memory.events were reset" in result.stdout' \
+  "${compose_env[@]}"
 
 # Text hygiene: U+2028 must be reported
 control hygiene-misses-line-separator tests/test_text_hygiene.py \
@@ -54,7 +58,7 @@ control status-prefix-match scripts/evidence.py \
   'STATUS = re.compile(r"(passed|failed|unavailable|pending: \S.*)\Z")' \
   'STATUS = re.compile(r"(passed|failed|unavailable|pending: \S.*)")' \
   "tests/infra/test_evidence.py::test_header_rejects_any_other_status[passed!]" \
-  'assert result.returncode == 2'
+  'assert "status must be passed, failed, unavailable or '"'"'pending: <reason>'"'"'" in result.stderr'
 
 # errexit (host side): a substitution used as an argument, and a function called from a condition
 host_control facts-substitution-as-argument scripts/docker_facts.sh \
