@@ -49,8 +49,10 @@ control example-schema-drifts examples/booking-v1.yaml \
   'assert v1["schema"] == json.loads(VENDORED.read_bytes())'
 
 control v2-opens-the-schema examples/booking-v2.yaml \
-  'additionalProperties: false' \
-  'additionalProperties: true' \
+  '  additionalProperties: false
+  required:' \
+  '  additionalProperties: true
+  required:' \
   tests/test_examples.py::test_booking_v2_adds_exactly_one_optional_property \
   'assert v2 == expected'
 
