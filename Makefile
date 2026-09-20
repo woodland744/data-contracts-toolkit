@@ -23,10 +23,10 @@ BASE_IMAGE := $(shell sed -n 's/^FROM \(python[^ ]*@sha256:[0-9a-f]\{64\}\) AS b
 UV := uv==0.13.0
 
 .PHONY: help build down facts check-compose test-py test-host oracle-check evidence-header ci ci-steps \
-	lock m0-controls m0-controls-steps
+	lock m0-controls m0-controls-steps m1-controls m1-controls-steps subset-doc
 
 help:
-	@echo "build ci check-compose test-py test-host oracle-check m0-controls lock down"
+	@echo "build ci check-compose test-py test-host oracle-check m0-controls m1-controls subset-doc lock down"
 
 build:
 	$(COMPOSE) --profile '*' build
@@ -87,8 +87,16 @@ lock:
 				--python-platform x86_64-unknown-linux-gnu --no-header -o $$name.lock $$name.in || exit 1; \
 		done'
 
+# docs/supported-subset.md's keyword table from src/data_contracts/subset.py (drift-tested).
+subset-doc:
+	$(EXCLUSIVE) subset-doc -- $(DEV) python scripts/render_subset_doc.py
+
 # Mutation controls in a scratch clone of HEAD (scripts/m0_controls.sh), in a run project.
 m0-controls:
 	$(RUN_PROJECT) m0 m0-controls-steps
 m0-controls-steps: facts
 	$(EXCLUSIVE) m0-controls -- bash scripts/m0_controls.sh $(FACTS)
+m1-controls:
+	$(RUN_PROJECT) m1 m1-controls-steps
+m1-controls-steps:
+	$(EXCLUSIVE) m1-controls -- bash scripts/m1_controls.sh

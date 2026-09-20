@@ -1,0 +1,15 @@
+# Quality indicator manifest (docs/format.md): the indicators a contract may reference by id.
+# The ids are streaming-reference-platform's quality checks (quality/evaluator.py); the toolkit only
+# resolves the references and enforces nothing at runtime.
+manifest_version: 1
+indicators:
+  - id: source_freshness
+    description: Newest accepted source event is within the freshness objective.
+  - id: analytical_freshness
+    description: Newest published analytical generation is within the freshness objective.
+  - id: completeness
+    description: Every eligible event is accepted into the ledger by its deadline.
+  - id: uniqueness
+    description: No duplicate ledger rows or fact rows.
+  - id: referential_integrity
+    description: Every fact resolves its dimensions, and no fee is orphaned.

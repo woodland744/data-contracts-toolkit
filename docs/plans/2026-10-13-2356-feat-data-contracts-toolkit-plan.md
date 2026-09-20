@@ -213,6 +213,44 @@ M0 decisions (implementer, autonomous, 2026-10-14):
   - Shell mutations go through `host_control` with `ERREXIT_SOURCE` pointing at the clone.
 - KTD18. **Evidence headers record the pins as the run sees them.** `scripts/evidence.py header` adds the pinned base image, the SHA-256 of both lock files and the versions the dev process imports for jsonschema, ruamel.yaml, pytest, build and hatchling. With `--expect-limits 1.00 1280` (as `make ci` runs it inside dev) it also reads this container's cgroup v2 `memory.max`, `memory.swap.max` and `cpu.max` and fails unless they are exactly 1280 MiB, 0 and 1.00 CPU, so the header proves in-run that dev is capped with no swap. Errors from `env-check` never echo the time zone or locale value they rejected.
 
+M1 decisions (implementer, autonomous, 2026-10-14):
+
+- KTD19. **The subset is one table in code.**
+  - `src/data_contracts/subset.py` maps every JSON Schema 2020-12 keyword to a category (compared, review, annotation, unsupported, rejected) and to where it may appear (root, property).
+  - Any keyword not in the table is rejected as unknown, so a misspelling is an error. `x-*` extensions are review.
+  - `format` is review: it is not asserted, and any change needs review.
+  - `$id` is allowed only at the root.
+  - An untyped `enum` or `const` takes its members' types. A bool member is boolean, never integer.
+  - Draft-07 and 2019-09 spellings (`definitions`, `dependencies`, `$recursiveRef`) and OpenAPI's `nullable` are rejected.
+  - The table in `docs/supported-subset.md` is rendered from this module by `scripts/render_subset_doc.py` (`make subset-doc`), and a drift test compares them.
+  - Later units (U4, U6) take their keyword rules from this module.
+- KTD20. **The feature inventory reads a vendored copy.**
+  - Streaming's `contracts/booking-envelope/v1.schema.json` is copied byte for byte to `tests/vendor/streaming/`, from streaming `master` at `6ad319e`. `tests/vendor/streaming/SOURCE.md` records the source and its SHA-256.
+  - `tests/test_feature_inventory.py` walks the root and every property schema: `properties`, `$defs` and an `additionalProperties` schema. Every keyword must be mapped, allowed where it appears, and analysable (compared, review or annotation).
+  - The test pins the exact (location, keyword) to category table, two-sided, and it pins the recorded hash.
+  - Streaming uses 17 (location, keyword) features. None of them is unsupported or rejected.
+- KTD21. **Envelope format v1 details** (`docs/format.md`).
+  - Identity and owner: `name` matches `^[a-z][a-z0-9_]{0,63}$`, `version` is 1 to 2^31-1, and `owner.team` matches `^[a-z0-9][a-z0-9-]{0,63}$`.
+  - Classification pointers must name declared top-level properties, but not every property needs a classification.
+  - `semantics` has three parts:
+    - `keys`: pointer to a role (`event_identity`, `entity_identity` or `entity_revision`);
+    - `money`: pointer to `{unit: minor|major, currency_field: pointer}`;
+    - `timestamps`: pointer to `{meaning, timezone}`.
+  - The indicator manifest is `{manifest_version: 1, indicators: [{id, description}]}`.
+  - The policy file also holds the input limits (1 MiB, depth 32).
+  - Streaming's example values:
+    - retention is 7 days, its Kafka replay horizon;
+    - the indicator ids are streaming's quality checks (`quality/evaluator.py`);
+    - the semantics declare `event_id`, `booking_id` and `booking_version` as keys, `amount_minor` in minor units with `currency`, and three UTC timestamps.
+- KTD22. **The examples are hand-written and checked independently of the toolkit.**
+  - `tests/test_examples.py` reads them with ruamel.yaml's pure safe loader and with jsonschema directly. It checks four things:
+    - `booking-v1.yaml`'s schema equals the vendored schema exactly;
+    - `booking-v2.yaml` differs from v1 only by the version, an optional closed-enum `channel` and its classification;
+    - the metadata is consistent with the policy and the indicator manifest;
+    - each example payload gives exactly its expected (JSON Pointer, rule) errors.
+  - `x-status-by-event-type` is not enforced by payload validation. A payload that breaks it is valid to the validator, and this is documented.
+  - Escape-sensitive text (the `\u` escapes in the patterns) is written from pieces and checked for raw separators, as the workspace rule requires.
+
 ### High-Level Technical Design
 
 ```mermaid
