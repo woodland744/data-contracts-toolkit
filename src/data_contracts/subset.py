@@ -4,7 +4,7 @@ A contract schema is a root object whose properties are scalar property schemas.
 has a category and the places it may appear:
 
   compared    part of the compatibility model (normalised, then compared per key)
-  review      checked by payload validation (except format and x-*, which are not asserted); any
+  review      checked by payload validation (except format, deprecated and x-*, which are not); any
               difference between two contracts needs review
   annotation  ignored by validation and compatibility
   unsupported checked by payload validation where the validator supports it; the compatibility
@@ -69,7 +69,7 @@ KEYWORDS = {
     "$comment": _rule(ANNOTATION, _BOTH, "ignored"),
     "examples": _rule(ANNOTATION, _BOTH, "ignored"),
     "default": _rule(ANNOTATION, _BOTH, "ignored; never applied to payloads"),
-    "deprecated": _rule(ANNOTATION, _BOTH, "ignored"),
+    "deprecated": _rule(REVIEW, _BOTH, "not validated; a field newly marked or unmarked deprecated needs review"),
     "readOnly": _rule(ANNOTATION, _BOTH, "ignored"),
     "writeOnly": _rule(ANNOTATION, _BOTH, "ignored"),
     # Outside the compatibility subset

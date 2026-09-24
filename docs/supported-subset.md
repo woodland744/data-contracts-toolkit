@@ -19,7 +19,7 @@ A contract schema is a **root object** whose properties are **scalar property sc
 | Category | Payload validation | Compatibility (old producer to new consumer) |
 |---|---|---|
 | compared | checked | normalised into the per-key model and compared (`docs/compatibility-direction.md`) |
-| review | checked, except `x-*` and `format` | equal on both sides: no finding; any difference: `review_required` |
+| review | checked, except `x-*`, `format` and `deprecated` | equal on both sides: no finding; any difference: `review_required` |
 | annotation | ignored | ignored |
 | unsupported | checked where jsonschema supports it | `review_required` with the exact path and rule (R7, R11) |
 | rejected | the contract is an error | the contract is an error |
@@ -55,7 +55,7 @@ A keyword in none of these rows is rejected as **unknown**, unless it starts wit
 | `$comment` | annotation | root and property | ignored |
 | `examples` | annotation | root and property | ignored |
 | `default` | annotation | root and property | ignored; never applied to payloads |
-| `deprecated` | annotation | root and property | ignored |
+| `deprecated` | review | root and property | not validated; a field newly marked or unmarked deprecated needs review |
 | `readOnly` | annotation | root and property | ignored |
 | `writeOnly` | annotation | root and property | ignored |
 | `allOf` | unsupported | root and property | validated for payloads; compatibility review_required |

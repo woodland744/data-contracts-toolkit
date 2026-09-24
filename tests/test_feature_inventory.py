@@ -163,3 +163,15 @@ def test_effective_types(schema, types):
 
 def test_effective_types_of_a_decimal_member():
     assert subset.effective_types({"enum": [Decimal("1.5"), 2]}) == {"number", "integer"}
+
+
+@pytest.mark.parametrize(("keyword", "category"), [
+    ("deprecated", REVIEW),       # team lead, KTD23: a consumer should see a field newly marked deprecated
+    ("readOnly", ANNOTATION),
+    ("writeOnly", ANNOTATION),
+    ("title", ANNOTATION),
+    ("format", REVIEW),
+    ("x-anything", REVIEW),
+])
+def test_categories_decided_by_name(keyword, category):
+    assert subset.rule_for(keyword).category == category

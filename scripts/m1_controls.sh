@@ -35,6 +35,12 @@ control doc-table-not-rerendered src/data_contracts/subset.py \
   tests/test_feature_inventory.py::test_the_subset_doc_table_is_rendered_from_the_mapping \
   'assert text[start:end + len(subset.TABLE_END)] == subset.render_table()'
 
+control deprecated-as-annotation src/data_contracts/subset.py \
+  '    "deprecated": _rule(REVIEW, _BOTH,' \
+  '    "deprecated": _rule(ANNOTATION, _BOTH,' \
+  "tests/test_feature_inventory.py::test_categories_decided_by_name[deprecated-review]" \
+  'assert subset.rule_for(keyword).category == category'
+
 # The vendored contract and the examples
 control vendored-copy-edited tests/vendor/streaming/booking-envelope.v1.schema.json \
   '"currency": {"enum": ["EUR", "JPY", "USD"]}' \

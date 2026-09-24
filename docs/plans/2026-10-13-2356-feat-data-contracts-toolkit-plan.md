@@ -251,6 +251,12 @@ M1 decisions (implementer, autonomous, 2026-10-14):
   - `x-status-by-event-type` is not enforced by payload validation. A payload that breaks it is valid to the validator, and this is documented.
   - Escape-sensitive text (the `\u` escapes in the patterns) is written from pieces and checked for raw separators, as the workspace rule requires.
 
+- KTD23. **`deprecated` is review (team lead decision, 2026-10-14).**
+  - A field newly marked deprecated, or no longer marked, is a signal a consumer should see, so any difference in `deprecated` needs review. Like `x-*` and `format`, it is never validated.
+  - `readOnly` and `writeOnly` stay annotation.
+  - The doc table is regenerated, `test_categories_decided_by_name` pins the category, and the M1 control `deprecated-as-annotation` proves the test catches a revert.
+  - From now on, test IDs are read with `make collect ARGS=...`: a `run_exclusive` dev run of `pytest --collect-only` in a run project of its own. There are no more bare `docker run` calls.
+
 ### High-Level Technical Design
 
 ```mermaid

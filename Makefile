@@ -23,10 +23,10 @@ BASE_IMAGE := $(shell sed -n 's/^FROM \(python[^ ]*@sha256:[0-9a-f]\{64\}\) AS b
 UV := uv==0.13.0
 
 .PHONY: help build down facts check-compose test-py test-host oracle-check evidence-header ci ci-steps \
-	lock m0-controls m0-controls-steps m1-controls m1-controls-steps subset-doc
+	lock m0-controls m0-controls-steps m1-controls m1-controls-steps subset-doc collect collect-steps
 
 help:
-	@echo "build ci check-compose test-py test-host oracle-check m0-controls m1-controls subset-doc lock down"
+	@echo "build ci check-compose test-py test-host oracle-check m0-controls m1-controls subset-doc collect lock down"
 
 build:
 	$(COMPOSE) --profile '*' build
@@ -86,6 +86,12 @@ lock:
 			/tmp/.local/bin/uv pip compile --quiet --generate-hashes --python-version 3.12 \
 				--python-platform x86_64-unknown-linux-gnu --no-header -o $$name.lock $$name.in || exit 1; \
 		done'
+
+# pytest --collect-only in dev, in a run project of its own (test IDs for controls): make collect ARGS="tests/x.py".
+collect:
+	$(RUN_PROJECT) collect collect-steps ARGS="$(ARGS)"
+collect-steps:
+	$(EXCLUSIVE) collect -- $(DEV) python -m pytest --collect-only -q $(ARGS)
 
 # docs/supported-subset.md's keyword table from src/data_contracts/subset.py (drift-tested).
 subset-doc:
