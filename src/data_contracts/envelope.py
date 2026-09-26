@@ -2,16 +2,18 @@
 
 check(value, policy, indicator_ids) returns an EnvelopeResult: findings, each a stable code and the
 JSON Pointer of its place, sorted by (path, code); exit code 1 when there are any, 0 otherwise. Every
-result carries NOTICE: the classification, retention and indicator checks validate declared metadata
-and enforce nothing at runtime.
+result records the policy it was checked against and carries NOTICE: the classification, retention
+and indicator checks validate declared metadata and enforce nothing at runtime.
 
 A missing indicator manifest (when the contract references indicators), or a broken manifest or
 policy, is a ConfigError (exit 3), never an invalid envelope. Unreadable input is the parser's
 InputError (exit 3). No message contains a value from the input: findings name the path and the rule.
 
 The schema is checked against the 2020-12 meta-schema, the supported dialect, the keyword table
-(data_contracts.subset: unknown and rejected keywords are errors, unsupported ones are not) and the
-reference rule (only #/$defs/<name>, resolving, never to another reference).
+(data_contracts.subset: unknown and rejected keywords are errors anywhere in the schema; unsupported
+ones are not, and neither is a keyword outside the places its rule names, because payload validation
+supports it and compatibility marks it for review) and the reference rule (only #/$defs/<name>,
+resolving, never to another reference).
 """
 
 import re
@@ -21,26 +23,26 @@ from importlib import resources
 from jsonschema import Draft202012Validator
 
 from . import parser, subset
-from .parser import Limits, pointer
+from .parser import CONTROL_OR_SEPARATOR, Limits, pointer
 
 NOTICE = ("Classifications, retention and quality indicators are declared metadata: these checks validate the "
           "declarations only and enforce nothing at runtime.")
+FINDING_EXIT_CODE = 1
 
-ENVELOPE_KEYS = ("format_version", "name", "version", "owner", "schema", "classifications", "retention", "quality",
-                 "semantics")
-REQUIRED_KEYS = ENVELOPE_KEYS[:-1]
+REQUIRED_KEYS = ("format_version", "name", "version", "owner", "schema", "classifications", "retention", "quality")
+ENVELOPE_KEYS = REQUIRED_KEYS + ("semantics",)
+POLICY_KEYS = ("policy_version", "classifications", "retention_days", "limits")
 KEY_ROLES = ("event_identity", "entity_identity", "entity_revision")
 MONEY_UNITS = ("minor", "major")
 MAX_VERSION = 2**31 - 1
+MAX_MEANING = 200
 
 NAME = re.compile(r"[a-z][a-z0-9_]{0,63}(?![\s\S])")
 TEAM = re.compile(r"[a-z0-9][a-z0-9-]{0,63}(?![\s\S])")
-IDENTIFIER = NAME  # indicator and classification ids
+IDENTIFIER = NAME  # indicator ids and classification labels
 TIMEZONE = re.compile(r"[A-Za-z0-9_+:/-]{1,64}(?![\s\S])")
-MEANING_FORBIDDEN = re.compile("[" + chr(0) + "-" + chr(0x1F) + chr(0x7F) + "-" + chr(0x9F) + chr(0x2028)
-                               + chr(0x2029) + "]")
-POINTER = re.compile(r"/(?:[^~" + chr(0) + "-" + chr(0x1F) + chr(0x7F) + "-" + chr(0x9F) + chr(0x2028) + chr(0x2029)
-                     + r"]|~[01])*(?![\s\S])")
+FREE_TEXT_FORBIDDEN = re.compile("[" + CONTROL_OR_SEPARATOR + "]")  # in meanings and indicator descriptions
+POINTER = re.compile("/(?:[^~" + CONTROL_OR_SEPARATOR + r"]|~[01])*(?![\s\S])")
 REF = re.compile(r"#/\$defs/([A-Za-z0-9_.-]{1,64})(?![\s\S])")
 
 FINDING_RULES = {
@@ -76,16 +78,17 @@ CONFIG_RULES = {
     "invalid_policy": "the policy is not valid",
 }
 
-
 CODES_START = "<!-- error-codes:start (scripts/render_doc_tables.py) -->"
 CODES_END = "<!-- error-codes:end -->"
+CODE_KINDS = (("input", parser.EXIT_CODE, parser.RULES),
+              ("configuration", parser.EXIT_CODE, CONFIG_RULES),
+              ("finding", FINDING_EXIT_CODE, FINDING_RULES))
 
 
 def render_codes():
     """The error-code table of docs/format.md, markers included."""
     lines = [CODES_START, "", "| Code | Kind | Exit | Rule |", "|---|---|---|---|"]
-    for kind, exit_code, rules in (("input", parser.EXIT_CODE, parser.RULES), ("configuration", parser.EXIT_CODE,
-                                   CONFIG_RULES), ("finding", 1, FINDING_RULES)):
+    for kind, exit_code, rules in CODE_KINDS:
         lines += [f"| `{code}` | {kind} | {exit_code} | {rule} |" for code, rule in rules.items()]
     lines += ["", CODES_END]
     return "\n".join(lines)
@@ -100,28 +103,14 @@ class Finding:
         return f"{self.code} at {self.path or '/'}: {FINDING_RULES[self.code]}"
 
 
-@dataclass(frozen=True)
-class EnvelopeResult:
-    findings: tuple
-    notice: str = NOTICE
-
-    @property
-    def decision(self):
-        return "invalid" if self.findings else "valid"
-
-    @property
-    def exit_code(self):
-        return 1 if self.findings else 0
-
-
 class ConfigError(Exception):
     """A configuration the checks cannot run with (exit 3). The message names the rule and path only."""
 
     exit_code = parser.EXIT_CODE
 
-    def __init__(self, code, pointer=""):
-        self.code, self.pointer = code, pointer
-        super().__init__(f"{code}: {CONFIG_RULES[code]} at {pointer or '/'}")
+    def __init__(self, code, location=""):
+        self.code, self.pointer = code, location
+        super().__init__(f"{code}: {CONFIG_RULES[code]} at {location or '/'}")
 
 
 @dataclass(frozen=True)
@@ -137,55 +126,81 @@ DEFAULT_POLICY = Policy(version=1, classifications=("public", "internal", "perso
                         retention_max=3650, limits=Limits())
 
 
+@dataclass(frozen=True)
+class EnvelopeResult:
+    findings: tuple
+    policy: Policy
+    notice: str = NOTICE
+
+    @property
+    def decision(self):
+        return "invalid" if self.findings else "valid"
+
+    @property
+    def exit_code(self):
+        return FINDING_EXIT_CODE if self.findings else 0
+
+    @property
+    def policy_version(self):
+        return self.policy.version
+
+
 def is_int(value):
     return type(value) is int
 
 
 # --- policy and manifest ---
 
-def policy_from_value(value):
-    def bad(path):
-        raise ConfigError("invalid_policy", path)
+def _reject(code):
+    def bad(*parts):
+        raise ConfigError(code, pointer(parts))
+    return bad
 
+
+def _exact_keys(obj, names, path, bad):
+    """bad() at the first key outside names, then at the first of names that is missing."""
+    for key in obj:
+        if key not in names:
+            bad(*path, key)
+    for key in names:
+        if key not in obj:
+            bad(*path, key)
+
+
+def policy_from_value(value):
+    bad = _reject("invalid_policy")
     if not isinstance(value, dict):
-        bad("")
-    for key in value:
-        if key not in ("policy_version", "classifications", "retention_days", "limits"):
-            bad(pointer([key]))
-    for key in ("policy_version", "classifications", "retention_days", "limits"):
-        if key not in value:
-            bad(pointer([key]))
-    if value["policy_version"] != 1 or not is_int(value["policy_version"]):
-        bad("/policy_version")
+        bad()
+    _exact_keys(value, POLICY_KEYS, (), bad)
+    if not is_int(value["policy_version"]) or value["policy_version"] != 1:
+        bad("policy_version")
     vocabulary = value["classifications"]
     if not isinstance(vocabulary, list) or not vocabulary:
-        bad("/classifications")
+        bad("classifications")
+    seen = set()
     for index, item in enumerate(vocabulary):
-        if not isinstance(item, str) or not IDENTIFIER.match(item) or item in vocabulary[:index]:
-            bad(f"/classifications/{index}")
-    low, high = _int_pair(value["retention_days"], ("min", "max"), "/retention_days", 1, 36500, bad)
+        if not isinstance(item, str) or not IDENTIFIER.match(item) or item in seen:
+            bad("classifications", index)
+        seen.add(item)
+    low, high = _int_pair(value["retention_days"], ("min", "max"), "retention_days", 36500, bad)
     if low > high:
-        bad("/retention_days")
-    max_bytes, max_depth = _int_pair(value["limits"], ("max_bytes", "max_depth"), "/limits", 1, 64 * 1024 * 1024, bad)
+        bad("retention_days")
+    max_bytes, max_depth = _int_pair(value["limits"], ("max_bytes", "max_depth"), "limits", 64 * 1024 * 1024, bad)
     if max_depth > 256:
-        bad("/limits/max_depth")
+        bad("limits", "max_depth")
     return Policy(version=1, classifications=tuple(vocabulary), retention_min=low, retention_max=high,
                   limits=Limits(max_bytes=max_bytes, max_depth=max_depth))
 
 
-def _int_pair(value, names, path, low, high, bad):
+def _int_pair(value, names, key, high, bad):
+    """Two integers from 1 to high under value[name]."""
     if not isinstance(value, dict):
-        bad(path)
-    for key in value:
-        if key not in names:
-            bad(f"{path}/{parser.segment(key)}")
-    out = []
+        bad(key)
+    _exact_keys(value, names, (key,), bad)
     for name in names:
-        item = value.get(name)
-        if not is_int(item) or not low <= item <= high:
-            bad(f"{path}/{name}")
-        out.append(item)
-    return out
+        if not is_int(value[name]) or not 1 <= value[name] <= high:
+            bad(key, name)
+    return [value[name] for name in names]
 
 
 def load_policy(path):
@@ -194,31 +209,29 @@ def load_policy(path):
 
 def manifest_from_value(value):
     """The set of indicator ids a manifest declares."""
-    def bad(path):
-        raise ConfigError("invalid_indicator_manifest", path)
-
+    bad = _reject("invalid_indicator_manifest")
     if not isinstance(value, dict):
-        bad("")
+        bad()
     for key in value:
         if key not in ("manifest_version", "indicators"):
-            bad(pointer([key]))
+            bad(key)
     if not is_int(value.get("manifest_version")) or value["manifest_version"] != 1:
-        bad("/manifest_version")
+        bad("manifest_version")
     if not isinstance(value.get("indicators"), list):
-        bad("/indicators")
-    ids = []
+        bad("indicators")
+    ids = set()
     for index, entry in enumerate(value["indicators"]):
         if not isinstance(entry, dict):
-            bad(f"/indicators/{index}")
+            bad("indicators", index)
         for key in entry:
             if key not in ("id", "description"):
-                bad(f"/indicators/{index}/{parser.segment(key)}")
+                bad("indicators", index, key)
         if not isinstance(entry.get("id"), str) or not IDENTIFIER.match(entry["id"]) or entry["id"] in ids:
-            bad(f"/indicators/{index}/id")
+            bad("indicators", index, "id")
         description = entry.get("description")
-        if not isinstance(description, str) or not description or MEANING_FORBIDDEN.search(description):
-            bad(f"/indicators/{index}/description")
-        ids.append(entry["id"])
+        if not isinstance(description, str) or not description or FREE_TEXT_FORBIDDEN.search(description):
+            bad("indicators", index, "description")
+        ids.add(entry["id"])
     return frozenset(ids)
 
 
@@ -227,7 +240,7 @@ def load_manifest(path, limits=parser.DEFAULT_LIMITS):
 
 
 def envelope_schema():
-    """The published structural schema of format_version 1 (schemas/envelope.v1.json)."""
+    """The published structural schema of format_version 1 (schemas/envelope.v1.json), a fresh copy."""
     data = resources.files("data_contracts").joinpath("schemas", "envelope.v1.json").read_bytes()
     return parser.parse(data, "json")
 
@@ -248,53 +261,29 @@ def check(value, policy=DEFAULT_POLICY, indicator_ids=None):
         found.append(Finding(path, code))
 
     if not isinstance(value, dict):
-        return EnvelopeResult((Finding("", "envelope_not_object"),))
-    _keys(value, ENVELOPE_KEYS, REQUIRED_KEYS, [], fail)
-
+        return EnvelopeResult((Finding("", "envelope_not_object"),), policy)
+    _keys(value, ENVELOPE_KEYS, [], fail, REQUIRED_KEYS)
     if "format_version" in value and not (is_int(value["format_version"]) and value["format_version"] == 1):
         fail("unsupported_format_version", "/format_version")
     if "name" in value:
         _string(value["name"], NAME, "invalid_name", "/name", fail)
     if "version" in value and not (is_int(value["version"]) and 1 <= value["version"] <= MAX_VERSION):
         fail("invalid_version", "/version")
-    owner = _object(value, "owner", fail)
-    if owner is not None:
-        _keys(owner, ("team",), ("team",), ["owner"], fail)
-        if "team" in owner:
-            _string(owner["team"], TEAM, "invalid_owner_team", "/owner/team", fail)
-
-    # The declared top-level fields, or None without a usable schema: pointers are then not cross-checked,
-    # so one missing or malformed schema gives one finding, not one per classification.
-    schema = value.get("schema")
-    fields = None
-    if "schema" in value:
-        if isinstance(schema, dict):
-            _check_schema(schema, fail)
-            properties = schema.get("properties")
-            fields = set(properties) if isinstance(properties, dict) else set()
-        else:
-            fail("wrong_type", "/schema")
-
+    _owner(value, fail)
+    fields = _schema(value, fail)
     _classifications(value, fields, policy, fail)
-    retention = _object(value, "retention", fail)
-    if retention is not None:
-        _keys(retention, ("days",), ("days",), ["retention"], fail)
-        if "days" in retention:
-            days = retention["days"]
-            if not is_int(days):
-                fail("wrong_type", "/retention/days")
-            elif not policy.retention_min <= days <= policy.retention_max:
-                fail("retention_out_of_domain", "/retention/days")
+    _retention(value, policy, fail)
     _quality(value, indicator_ids, fail)
     _semantics(value, fields, fail)
-    return EnvelopeResult(tuple(sorted(set(found))))
+    return EnvelopeResult(tuple(sorted(set(found))), policy)
 
 
-def _keys(obj, allowed, required, path, fail):
+def _keys(obj, allowed, path, fail, required=None):
+    """unknown_key for each key outside allowed; missing_element for each of required (default: allowed)."""
     for key in obj:
         if key not in allowed:
             fail("unknown_key", pointer(path + [key]))
-    for key in required:
+    for key in allowed if required is None else required:
         if key not in obj:
             fail("missing_element", pointer(path + [key]))
 
@@ -316,7 +305,42 @@ def _string(item, pattern, code, path, fail):
         fail(code, path)
 
 
-NESTED = object()  # a pointer below a top-level property: it never names a declared field
+def _owner(value, fail):
+    owner = _object(value, "owner", fail)
+    if owner is not None:
+        _keys(owner, ("team",), ["owner"], fail)
+        if "team" in owner:
+            _string(owner["team"], TEAM, "invalid_owner_team", "/owner/team", fail)
+
+
+def _schema(value, fail):
+    """Check the payload schema; return its declared top-level fields, or None without a usable schema.
+    Pointers are then not cross-checked, so one broken schema gives one finding, not one per pointer."""
+    if "schema" not in value:
+        return None
+    schema = value["schema"]
+    if not isinstance(schema, dict):
+        fail("wrong_type", "/schema")
+        return None
+    _check_schema(schema, fail)
+    properties = schema.get("properties")
+    return set(properties) if isinstance(properties, dict) else set()
+
+
+def _retention(value, policy, fail):
+    retention = _object(value, "retention", fail)
+    if retention is None:
+        return
+    _keys(retention, ("days",), ["retention"], fail)
+    if "days" in retention:
+        days = retention["days"]
+        if not is_int(days):
+            fail("wrong_type", "/retention/days")
+        elif not policy.retention_min <= days <= policy.retention_max:
+            fail("retention_out_of_domain", "/retention/days")
+
+
+NESTED = object()  # field_of() for a pointer below a top-level property
 
 
 def field_of(text):
@@ -329,18 +353,24 @@ def field_of(text):
     return parts[0].replace("~1", "/").replace("~0", "~")
 
 
+def _names_no_field(name, fields):
+    """True when a pointer's target is not a declared top-level field (only checked with a usable schema)."""
+    return fields is not None and (name is NESTED or name not in fields)
+
+
 def _classifications(value, fields, policy, fail):
     entries = _object(value, "classifications", fail)
+    vocabulary = frozenset(policy.classifications)
     for key, label in (entries or {}).items():
         path = pointer(["classifications", key])
         name = field_of(key)
         if name is None:
             fail("invalid_pointer", path)
-        elif fields is not None and name not in fields:
+        elif _names_no_field(name, fields):
             fail("unknown_classification_path", path)
         if not isinstance(label, str):
             fail("wrong_type", path)
-        elif label not in policy.classifications:
+        elif label not in vocabulary:
             fail("unknown_classification", path)
 
 
@@ -348,10 +378,10 @@ def _quality(value, indicator_ids, fail):
     quality = _object(value, "quality", fail)
     if quality is None:
         return
-    _keys(quality, ("indicators",), ("indicators",), ["quality"], fail)
-    indicators = quality.get("indicators")
+    _keys(quality, ("indicators",), ["quality"], fail)
     if "indicators" not in quality:
         return
+    indicators = quality["indicators"]
     if not isinstance(indicators, list):
         fail("wrong_type", "/quality/indicators")
         return
@@ -359,7 +389,7 @@ def _quality(value, indicator_ids, fail):
         raise ConfigError("indicator_manifest_missing", "/quality/indicators")
     seen = set()
     for index, item in enumerate(indicators):
-        path = f"/quality/indicators/{index}"
+        path = pointer(["quality", "indicators", index])
         if not isinstance(item, str) or not IDENTIFIER.match(item):
             fail("invalid_indicator_id", path)
         elif item in seen:
@@ -374,51 +404,60 @@ def _semantics(value, fields, fail):
     semantics = _object(value, "semantics", fail)
     if semantics is None:
         return
-    _keys(semantics, ("keys", "money", "timestamps"), (), ["semantics"], fail)
-    for part in ("keys", "money", "timestamps"):
-        entries = semantics.get(part)
+    _keys(semantics, ("keys", "money", "timestamps"), ["semantics"], fail, required=())
+    for part, check_entry in (("keys", _semantic_key), ("money", _semantic_money),
+                              ("timestamps", _semantic_timestamp)):
         if part not in semantics:
             continue
-        if not isinstance(entries, dict):
+        if not isinstance(semantics[part], dict):
             fail("wrong_type", pointer(["semantics", part]))
             continue
-        for key, declared in entries.items():
+        for key, declared in semantics[part].items():
             path = ["semantics", part, key]
             _semantic_pointer(key, path, fields, fail)
-            if part == "keys":
-                if declared not in KEY_ROLES:
-                    fail("invalid_semantics", pointer(path))
-                continue
-            if not isinstance(declared, dict):
-                fail("invalid_semantics", pointer(path))
-                continue
-            names = ("unit", "currency_field") if part == "money" else ("meaning", "timezone")
-            _keys(declared, names, names, path, fail)
-            if part == "money":
-                if "unit" in declared and declared["unit"] not in MONEY_UNITS:
-                    fail("invalid_semantics", pointer(path + ["unit"]))
-                if "currency_field" in declared:
-                    _semantic_pointer(declared["currency_field"], path + ["currency_field"], fields, fail)
-            else:
-                meaning = declared.get("meaning")
-                if "meaning" in declared and (not isinstance(meaning, str) or not meaning or len(meaning) > 200
-                                              or MEANING_FORBIDDEN.search(meaning)):
-                    fail("invalid_semantics", pointer(path + ["meaning"]))
-                zone = declared.get("timezone")
-                if "timezone" in declared and (not isinstance(zone, str) or not TIMEZONE.match(zone)):
-                    fail("invalid_semantics", pointer(path + ["timezone"]))
+            check_entry(declared, path, fields, fail)
+
+
+def _semantic_key(role, path, _fields, fail):
+    if role not in KEY_ROLES:
+        fail("invalid_semantics", pointer(path))
+
+
+def _semantic_money(declared, path, fields, fail):
+    if not isinstance(declared, dict):
+        fail("invalid_semantics", pointer(path))
+        return
+    _keys(declared, ("unit", "currency_field"), path, fail)
+    if "unit" in declared and declared["unit"] not in MONEY_UNITS:
+        fail("invalid_semantics", pointer(path + ["unit"]))
+    if "currency_field" in declared:
+        _semantic_pointer(declared["currency_field"], path + ["currency_field"], fields, fail)
+
+
+def _semantic_timestamp(declared, path, _fields, fail):
+    if not isinstance(declared, dict):
+        fail("invalid_semantics", pointer(path))
+        return
+    _keys(declared, ("meaning", "timezone"), path, fail)
+    meaning, zone = declared.get("meaning"), declared.get("timezone")
+    if "meaning" in declared and (not isinstance(meaning, str) or not 1 <= len(meaning) <= MAX_MEANING
+                                  or FREE_TEXT_FORBIDDEN.search(meaning)):
+        fail("invalid_semantics", pointer(path + ["meaning"]))
+    if "timezone" in declared and (not isinstance(zone, str) or not TIMEZONE.match(zone)):
+        fail("invalid_semantics", pointer(path + ["timezone"]))
 
 
 def _semantic_pointer(text, path, fields, fail):
     name = field_of(text)
     if name is None:
         fail("invalid_semantics", pointer(path))
-    elif fields is not None and name not in fields:
+    elif _names_no_field(name, fields):
         fail("unknown_semantics_path", pointer(path))
 
 
 # --- the payload schema ---
 
+_META_VALIDATOR = Draft202012Validator(Draft202012Validator.META_SCHEMA)
 _SCHEMA_MAPS = ("properties", "patternProperties", "$defs", "dependentSchemas")
 _SCHEMA_VALUES = ("additionalProperties", "items", "contains", "not", "if", "then", "else", "propertyNames",
                   "unevaluatedProperties", "unevaluatedItems", "contentSchema")
@@ -426,32 +465,29 @@ _SCHEMA_LISTS = ("allOf", "anyOf", "oneOf", "prefixItems")
 
 
 def subschemas(schema, path):
-    """(path, location, subschema) for the root and every schema below it; location is root, property
-    (directly under properties, $defs or additionalProperties of the root) or nested."""
+    """(path, location, subschema) for the root and every object schema below it. The location is
+    subset.ROOT, subset.PROPERTY (directly under the root's properties, $defs or additionalProperties)
+    or subset.NESTED."""
     stack = [(path, subset.ROOT, schema)]
     while stack:
         here, location, node = stack.pop()
         yield here, location, node
-        child = subset.PROPERTY if location == subset.ROOT else "nested"
+        child = subset.PROPERTY if location == subset.ROOT else subset.NESTED
         for key in _SCHEMA_MAPS:
             if isinstance(node.get(key), dict):
-                for name, sub in node[key].items():
-                    if isinstance(sub, dict):
-                        where = child if key in ("properties", "$defs") else "nested"
-                        stack.append((here + [key, name], where, sub))
+                where = child if key in ("properties", "$defs") else subset.NESTED
+                stack += [(here + [key, name], where, sub) for name, sub in node[key].items() if isinstance(sub, dict)]
         for key in _SCHEMA_VALUES:
             if isinstance(node.get(key), dict):
-                where = child if key == "additionalProperties" else "nested"
-                stack.append((here + [key], where, node[key]))
+                stack.append((here + [key], child if key == "additionalProperties" else subset.NESTED, node[key]))
         for key in _SCHEMA_LISTS:
             if isinstance(node.get(key), list):
-                for index, sub in enumerate(node[key]):
-                    if isinstance(sub, dict):
-                        stack.append((here + [key, index], "nested", sub))
+                stack += [(here + [key, index], subset.NESTED, sub) for index, sub in enumerate(node[key])
+                          if isinstance(sub, dict)]
 
 
 def _check_schema(schema, fail):
-    for error in Draft202012Validator(Draft202012Validator.META_SCHEMA).iter_errors(schema):
+    for error in _META_VALIDATOR.iter_errors(schema):
         fail("invalid_schema", pointer(["schema", *error.absolute_path]))
     if schema.get("type") != "object":
         fail("schema_not_object", "/schema/type")
@@ -470,8 +506,12 @@ def _check_schema(schema, fail):
 
 
 def _check_reference(ref, path, definitions, fail):
+    """path is the referring schema's: ["schema", ...]. A root $defs entry is ["schema", "$defs", name]."""
     match = REF.match(ref) if isinstance(ref, str) else None
     if match is None or match.group(1) not in definitions:
         fail("invalid_reference", pointer(path + ["$ref"]))
-    elif path[-2:-1] == ["$defs"] or "$ref" in definitions[match.group(1)]:
+        return
+    target = definitions[match.group(1)]
+    in_root_defs = len(path) == 3 and path[1] == "$defs"
+    if in_root_defs or (isinstance(target, dict) and "$ref" in target):
         fail("reference_chain", pointer(path + ["$ref"]))

@@ -271,6 +271,7 @@ M2 decisions (implementer, autonomous, 2026-10-14):
   - **Keys.** A key must not contain a lone surrogate, C0, C1, U+2028 or U+2029. In error pointers, keys are shown only when they look like a field name (`[A-Za-z0-9_.$@:+/~-]{1,64}`, RFC 6901 escaped); any other key becomes `<?>`. Values never appear in an error.
   - **Files.** A file is opened with `O_NOFOLLOW | O_NONBLOCK`. `fstat` must report a regular file, and the size is checked before and while reading. The extension chooses the parser, and a BOM is refused.
   - **File tests on both filesystems.** These tests run on the container's own filesystem and on the repo's NTFS mount. Both support FIFOs and symlinks, as verified in the dev image.
+  - **Linear-time resolution (simplify review).** The first `_AMBIGUOUS` pattern had two adjacent overlapping classes (`[0-9_.]*[0-9][0-9_.]*`) and backtracked quadratically: about 140 s for a 100,000-character plain scalar, and hours inside the 1 MiB cap. It is now `(?=[0-9_.]*[0-9])[0-9_.]+`, which matches the same language. A test bounds 300,000-character scalars at 5 s, and the control `ambiguous-regex-backtracks` restores the old pattern to show that the test catches it.
 - KTD25. **Envelope check details (`src/data_contracts/envelope.py`).**
   - **Findings.** 24 stable finding codes, each with a JSON Pointer, are sorted by (path, code) and deduplicated. Configuration errors (`indicator_manifest_missing`, `invalid_indicator_manifest`, `invalid_policy`) are exit 3, separate from findings.
   - **No cascade.** Without a usable schema (missing, or not an object), pointers are not cross-checked against fields, so one broken schema gives one finding.
@@ -281,7 +282,9 @@ M2 decisions (implementer, autonomous, 2026-10-14):
     - the subset keyword table applied to every subschema (root, property, nested).
   - **What counts as an error.** Unknown and rejected keywords, and `$id`/`$schema` below the root, are errors. Unsupported keywords are not: compatibility marks them for review. `$ref` must be `#/$defs/<name>` and resolve. A `$ref` inside `$defs`, or one whose target is itself a reference, is `reference_chain`.
   - **Classifications.** A classification value that is not a string is `wrong_type`. A pointer below a top-level property never names a field.
-  - **The policy file.** It is validated with these bounds: the retention domain within 1..36500, `max_bytes` up to 64 MiB, `max_depth` up to 256, and a vocabulary of unique identifiers.
+  - **The policy file.** It is validated with these bounds: the retention domain within 1..36500, `max_bytes` up to 64 MiB, `max_depth` up to 256, and a vocabulary of unique identifiers. Duplicates in the policy and the manifest are found with sets, so a large file stays linear.
+  - **The result records its policy.** `EnvelopeResult` carries the `Policy`, including `policy_version`, so the results format (M5) can publish it.
+  - **Reference fixes (simplify review).** A boolean schema in `$defs` is a valid target, not a crash. A root `$defs` entry is recognised by its position (`["schema", "$defs", name]`), not by the key name `$defs`, so a property named `$defs` is not mistaken for one. Both are covered by a case and a control.
 - KTD26. **The published envelope schema.**
   - `src/data_contracts/schemas/envelope.v1.json` is the structural JSON Schema of format v1.
   - A test runs every envelope case through it and through the checks. The schema must reject exactly the cases with a structural finding.
@@ -289,7 +292,7 @@ M2 decisions (implementer, autonomous, 2026-10-14):
 - KTD27. **Tooling.**
   - `make pytest ARGS=...`, `make py ARGS=...` and `make collect ARGS=...` run in dev under `run_exclusive`, each in a run project of its own. Ad hoc runs use these and never a bare `docker run`.
   - `scripts/render_subset_doc.py` is renamed `scripts/render_doc_tables.py` (`make doc-tables`). It also renders the error-code table of `docs/format.md`, which a drift test checks.
-  - `tests/test_no_line_splitting.py` is an AST guard. It rejects `splitlines`, `readlines`, `read_text`, `write_text` and text-mode `open` in `src/`, and it shows that it finds each of those forms.
+  - `tests/test_no_line_splitting.py` is an AST guard. It rejects `splitlines`, `readlines`, `read_text`, `write_text` and `io.TextIOWrapper` in `src/`. It also rejects every way of opening a file in text mode: `open`, `io.open`, `codecs.open`, `Path.open` and `os.fdopen`. It shows that it finds each of those forms; `os.open` returns a descriptor and is allowed.
 
 ### High-Level Technical Design
 

@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 DIALECT = "https://json-schema.org/draft/2020-12/schema"
-ROOT, PROPERTY = "root", "property"
+ROOT, PROPERTY, NESTED = "root", "property", "nested"  # NESTED: below a property schema
 COMPARED, REVIEW, ANNOTATION, UNSUPPORTED, REJECTED = "compared", "review", "annotation", "unsupported", "rejected"
 PROPERTY_TYPES = ("string", "integer", "number", "boolean", "null")
 EXTENSION_PREFIX = "x-"

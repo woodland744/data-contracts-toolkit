@@ -80,9 +80,10 @@ class InputError(Exception):
 
     exit_code = EXIT_CODE
 
-    def __init__(self, code, pointer="", line=None, column=None):
-        self.code, self.pointer, self.line, self.column = code, pointer, line, column
-        where = f" at {pointer or '/'}" if pointer is not None else ""
+    def __init__(self, code, location="", line=None, column=None):
+        """location: the JSON Pointer ("" is the document root), or None for a file-level error."""
+        self.code, self.pointer, self.line, self.column = code, location, line, column
+        where = f" at {location or '/'}" if location is not None else ""
         position = f" (line {line}, column {column})" if line is not None else ""
         super().__init__(f"{code}: {RULES[code]}{where}{position}")
 
@@ -167,7 +168,10 @@ def parse(data, kind, limits=DEFAULT_LIMITS):
 
 # --- shared value checks ---
 
-_KEY_FORBIDDEN = re.compile("[" + "".join((chr(0), "-", chr(0x1F), chr(0x7F), "-", chr(0x9F), chr(0x2028), chr(0x2029))) + "]")
+# The body of a regex character class: C0, DEL, C1 (with NEL), U+2028 and U+2029. Keys, pointers and
+# free-text metadata must not contain them. Built from chr() so no editor can turn it into raw characters.
+CONTROL_OR_SEPARATOR = "".join((chr(0), "-", chr(0x1F), chr(0x7F), "-", chr(0x9F), chr(0x2028), chr(0x2029)))
+_KEY_FORBIDDEN = re.compile("[" + CONTROL_OR_SEPARATOR + "]")
 _SURROGATE = re.compile("[" + chr(0xD800) + "-" + chr(0xDFFF) + "]")
 
 
@@ -273,7 +277,7 @@ _AMBIGUOUS = re.compile(
     r"(?:y|Y|yes|Yes|YES|n|N|no|No|NO|on|On|ON|off|Off|OFF|=|<<"            # YAML 1.1 booleans, value, merge
     r"|[-+]?0[xXoObB][0-9a-fA-F_]*"                                          # hex, octal, binary
     r"|[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+(?:\.[0-9_]*)?"                     # sexagesimal
-    r"|[-+]?[0-9_.]*[0-9][0-9_.]*(?:[eE][-+]?[0-9]+)?"                       # other number spellings
+    r"|[-+]?(?=[0-9_.]*[0-9])[0-9_.]+(?:[eE][-+]?[0-9]+)?"                   # other number spellings (linear)
     r"|[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:[Tt \t][\s\S]*)?"                    # dates and timestamps
     r")(?![\s\S])")
 
@@ -316,13 +320,10 @@ class _Container:
 
 
 def _parse_yaml(text, limits):
-    if _YAML_LINE_SEPARATOR.search(text):
-        offset = _YAML_LINE_SEPARATOR.search(text).start()
-        raise InputError("line_separator", None, *_line_column(text, offset))
-    if _BARE_CR.search(text):
-        raise InputError("bare_carriage_return", None, *_line_column(text, _BARE_CR.search(text).start()))
-    if _YAML_FORBIDDEN.search(text):
-        raise InputError("invalid_character", None, *_line_column(text, _YAML_FORBIDDEN.search(text).start()))
+    for pattern, code in ((_YAML_LINE_SEPARATOR, "line_separator"), (_BARE_CR, "bare_carriage_return"),
+                          (_YAML_FORBIDDEN, "invalid_character")):
+        if hit := pattern.search(text):
+            raise InputError(code, None, *_line_column(text, hit.start()))
     stack, root, documents = [], None, 0
     try:
         for event in YAML(typ="safe", pure=True).parse(io.StringIO(text)):

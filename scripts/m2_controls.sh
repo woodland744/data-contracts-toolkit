@@ -60,8 +60,8 @@ control decimals-become-floats src/data_contracts/parser.py \
   'assert type(value["a"]) is int and type(value["b"]) is Decimal and type(value["c"]) is Decimal'
 
 control raw-nel-passed-to-yaml src/data_contracts/parser.py \
-  '    if _YAML_LINE_SEPARATOR.search(text):' \
-  '    if False:' \
+  '    for pattern, code in ((_YAML_LINE_SEPARATOR, "line_separator"), (_BARE_CR, "bare_carriage_return"),' \
+  '    for pattern, code in ((_BARE_CR, "bare_carriage_return"),' \
   "$P::test_raw_line_separators_are_rejected_anywhere_in_yaml[U+0085]" \
   'err = error(yaml, "a: 1\nb: x" + char + "y\n")'
 
@@ -89,6 +89,12 @@ control text-mode-split-added src/data_contracts/parser.py \
   "tests/test_no_line_splitting.py::test_no_line_splitting_or_text_mode_reads[src/data_contracts/parser.py]" \
   'assert violations(ast.parse(path.read_bytes(), str(path))) == []'
 
+control ambiguous-regex-backtracks src/data_contracts/parser.py \
+  '    r"|[-+]?(?=[0-9_.]*[0-9])[0-9_.]+(?:[eE][-+]?[0-9]+)?"' \
+  '    r"|[-+]?[0-9_.]*[0-9][0-9_.]*(?:[eE][-+]?[0-9]+)?"' \
+  "$P::test_long_numeric_looking_plain_scalars_are_resolved_in_linear_time[digits]" \
+  'assert time.monotonic() - started < 5'
+
 # The envelope (U4)
 control unknown-keys-ignored src/data_contracts/envelope.py \
   '        if key not in allowed:' \
@@ -109,10 +115,22 @@ control bool-counts-as-integer src/data_contracts/envelope.py \
   'assert [(f.code, f.path) for f in result.findings] == expected'
 
 control reference-chain-allowed src/data_contracts/envelope.py \
-  '    elif path[-2:-1] == ["$defs"] or "$ref" in definitions[match.group(1)]:' \
-  '    elif False:' \
+  '    if in_root_defs or (isinstance(target, dict) and "$ref" in target):' \
+  '    if False:' \
   "$E::test_each_case_gives_exactly_its_findings[schema-ref-chain]" \
   'assert [(f.code, f.path) for f in result.findings] == expected'
+
+control defs-detected-by-key-name src/data_contracts/envelope.py \
+  '    in_root_defs = len(path) == 3 and path[1] == "$defs"' \
+  '    in_root_defs = path[-2:-1] == ["$defs"]' \
+  "$E::test_each_case_gives_exactly_its_findings[schema-property-named-defs]" \
+  'assert [(f.code, f.path) for f in result.findings] == expected'
+
+control boolean-definition-crashes src/data_contracts/envelope.py \
+  '    if in_root_defs or (isinstance(target, dict) and "$ref" in target):' \
+  '    if in_root_defs or "$ref" in target:' \
+  "$E::test_each_case_gives_exactly_its_findings[schema-boolean-definition]" \
+  'result = envelope.check(changed(base, change), envelope.DEFAULT_POLICY, manifest)'
 
 control missing-manifest-read-as-empty src/data_contracts/envelope.py \
   '        raise ConfigError("indicator_manifest_missing", "/quality/indicators")' \
@@ -124,9 +142,9 @@ control published-schema-drops-unique-items src/data_contracts/schemas/envelope.
   '"type": "array", "uniqueItems": true,' \
   '"type": "array", "uniqueItems": false,' \
   "$E::test_the_envelope_schema_agrees_with_the_structural_checks[duplicate-indicator]" \
-  'assert Draft202012Validator(schema).is_valid(changed(base, change)) == (not structural)'
+  'assert published.is_valid(changed(base, change)) == (not structural)'
 
-control format-doc-not-rerendered src/data_contracts/envelope.py \
+control error-table-drifts-from-code src/data_contracts/envelope.py \
   '    "duplicate_indicator": "the indicator is listed twice",' \
   '    "duplicate_indicator": "the indicator appears twice",' \
   "$E::test_the_format_doc_lists_every_code_from_the_code" \

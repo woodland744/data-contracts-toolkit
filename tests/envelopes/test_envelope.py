@@ -50,6 +50,7 @@ def test_streamings_contract_is_a_valid_envelope(base, manifest):
     result = envelope.check(base, envelope.DEFAULT_POLICY, manifest)
     assert result.findings == () and result.decision == "valid" and result.exit_code == 0
     assert result.notice == envelope.NOTICE
+    assert result.policy == envelope.DEFAULT_POLICY and result.policy_version == 1
 
 
 def test_the_v2_example_is_valid(manifest):
@@ -190,6 +191,10 @@ ENVELOPE_CASES = [
     ("schema-deep-unknown-keyword", schema_put("properties", "status", {"anyOf": [{"const": "x", "nope": 1}]}),
      [("unknown_keyword", "/schema/properties/status/anyOf/0/nope")]),
     ("schema-property-named-like-a-keyword", schema_put("properties", "$ref", {"type": "string"}), []),
+    ("schema-property-named-defs", schema_put("properties", "$defs", {"type": "array", "items": {"$ref": "#/$defs/id"}}),
+     []),
+    ("schema-boolean-definition", lambda v: (v["schema"]["$defs"].update(flag=True),
+                                             v["schema"]["properties"].update(flag={"$ref": "#/$defs/flag"})), []),
     # several at once, sorted by path then code
     ("several", lambda v: (v.pop("owner"), v.update(version=0), v["retention"].update(days=0)),
      [("missing_element", "/owner"), ("retention_out_of_domain", "/retention/days"), ("invalid_version", "/version")]),
@@ -310,14 +315,10 @@ FIXTURE_CASES = fixture_cases()
 def test_each_fixture_fails_predictably(name, expected, manifest):
     """Malformed, duplicate-key, unsafe-tag and invalid-reference fixtures each give a stable code and path."""
     kind = expected["kind"]
-    if kind == "valid":
+    if kind in ("valid", "invalid"):
         result = envelope.validate_file(FIXTURES / name, envelope.DEFAULT_POLICY, EXAMPLES / "indicators.yaml")
-        assert result.findings == () and result.exit_code == 0
-        return
-    if kind == "invalid":
-        result = envelope.validate_file(FIXTURES / name, envelope.DEFAULT_POLICY, EXAMPLES / "indicators.yaml")
-        assert [[f.code, f.path] for f in result.findings] == expected["findings"]
-        assert result.exit_code == 1
+        assert [[f.code, f.path] for f in result.findings] == expected.get("findings", [])
+        assert result.exit_code == (1 if kind == "invalid" else 0)
         return
     with pytest.raises((InputError, ConfigError)) as info:
         envelope.validate_file(FIXTURES / name, envelope.DEFAULT_POLICY,
@@ -333,14 +334,19 @@ STRUCTURAL = {"envelope_not_object", "unknown_key", "missing_element", "unsuppor
               "duplicate_indicator", "invalid_semantics"}
 
 
-@pytest.mark.parametrize(("name", "change", "expected"), ENVELOPE_CASES, ids=[c[0] for c in ENVELOPE_CASES])
-def test_the_envelope_schema_agrees_with_the_structural_checks(base, name, change, expected):
-    """schemas/envelope.v1.json rejects exactly the cases with a structural finding; cross-checks against
-    the policy, the manifest and the payload schema are the checker's alone."""
+@pytest.fixture(scope="module")
+def published():
     schema = envelope.envelope_schema()
     Draft202012Validator.check_schema(schema)
+    return Draft202012Validator(schema)
+
+
+@pytest.mark.parametrize(("name", "change", "expected"), ENVELOPE_CASES, ids=[c[0] for c in ENVELOPE_CASES])
+def test_the_envelope_schema_agrees_with_the_structural_checks(base, published, name, change, expected):
+    """schemas/envelope.v1.json rejects exactly the cases with a structural finding; cross-checks against
+    the policy, the manifest and the payload schema are the checker's alone."""
     structural = any(code in STRUCTURAL for code, _ in expected)
-    assert Draft202012Validator(schema).is_valid(changed(base, change)) == (not structural)
+    assert published.is_valid(changed(base, change)) == (not structural)
 
 
 # --- no value is ever echoed ---

@@ -50,8 +50,9 @@ semantics:
 ```
 
 - Key roles are `event_identity`, `entity_identity` and `entity_revision`.
-- The money `unit` is `minor` (integer minor units of the currency) or `major`.
-- Every pointer, including `currency_field`, must name a declared property.
+- A money entry has exactly `unit` and `currency_field`. The `unit` is `minor` (integer minor units of the currency) or `major`.
+- A timestamp entry has exactly `meaning` and `timezone`. `meaning` is 1 to 200 characters with no control or line separator characters. `timezone` matches `[A-Za-z0-9_+:/-]{1,64}`, for example `UTC`.
+- Every pointer, including `currency_field`, must name a declared top-level property. A pointer below a property (`/a/b`) never does.
 - A structurally compatible change that adds, removes or changes any `semantics` entry is still `review_required` (R11). The structure says nothing about key identity, money units or timestamp meaning.
 
 ## Indicator manifest
@@ -62,7 +63,12 @@ indicators:
   - {id: completeness, description: Every eligible event is accepted by its deadline.}
 ```
 
-Ids are unique and match `^[a-z][a-z0-9_]{0,63}$`. A contract that references an unknown id is a configuration error (exit 3), not an incompatible schema.
+`manifest_version` is 1. Each entry has exactly `id` and `description`. Ids are unique and match `^[a-z][a-z0-9_]{0,63}$`, and a description is non-empty with no control or line separator characters.
+
+How problems are reported:
+- A contract that references an id the manifest lacks gets the finding `unresolved_indicator` (exit 1).
+- A contract that references indicators while no manifest is given is a configuration error, `indicator_manifest_missing` (exit 3). So is a malformed manifest (`invalid_indicator_manifest`).
+- Neither of these is ever reported as an incompatible schema.
 
 ## Policy
 
@@ -74,11 +80,19 @@ Ids are unique and match `^[a-z][a-z0-9_]{0,63}$`. A contract that references an
 | `retention_days` | `{min: 1, max: 3650}` | the allowed `retention.days` domain |
 | `limits` | `{max_bytes: 1048576, max_depth: 32}` | input caps for every parsed file |
 
-Every result records the `policy_version` it was checked against.
+The policy file has exactly these keys, with these bounds:
+- `policy_version` is 1;
+- the vocabulary is a non-empty list of unique identifiers;
+- `retention_days.min` and `max` are integers with 1 ≤ min ≤ max ≤ 36500;
+- `limits.max_bytes` is 1 to 64 MiB, and `limits.max_depth` is 1 to 256.
+
+A policy that breaks any of these is a configuration error, `invalid_policy` (exit 3). Every envelope result records the policy it was checked against, including its `policy_version`. The result format (M5) publishes it.
 
 ## Errors and findings
 
-Every problem has a stable code. **Input** errors (the parser) and **configuration** errors (policy, indicator manifest) stop the run with exit 3: the contract could not be checked. **Findings** describe an invalid envelope, exit 1. Each one names the JSON Pointer of its place, a line and column where the parser knows them, and the rule below, and never the offending value. A key appears in a path when it looks like a field name; any other key is shown as `<?>`.
+Every problem has a stable code. **Input** errors (the parser) and **configuration** errors (policy, indicator manifest) stop the run with exit 3: the contract could not be checked. **Findings** describe an invalid envelope, exit 1.
+
+Each one names the JSON Pointer of its place and the rule below, and never the offending value. File-level input errors have no pointer. Input errors also carry the line and column when the parser knows them; findings carry the pointer only. A key appears in a path when it looks like a field name; any other key is shown as `<?>`.
 
 <!-- error-codes:start (scripts/render_doc_tables.py) -->
 

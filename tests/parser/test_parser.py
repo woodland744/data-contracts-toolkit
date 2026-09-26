@@ -5,12 +5,12 @@ never contains the offending value (the canary tests). Characters that editors a
 silently convert are built from pieces (chr(), BS + "u2028"), never typed as escapes.
 """
 
-import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from decimal import Decimal
 from pathlib import Path
 
@@ -103,6 +103,17 @@ def test_numbers_longer_than_64_characters_are_rejected(func, text):
     assert error(func, text).code == "number_too_long"
 
 
+@pytest.mark.parametrize("text", ["a: " + "1" * 300_000 + "x", "a: " + "1_" * 150_000 + "x", "a: " + "." * 300_000 + "1x"],
+                         ids=["digits", "underscores", "dots"])
+def test_long_numeric_looking_plain_scalars_are_resolved_in_linear_time(text):
+    """A regex with two adjacent overlapping classes backtracks quadratically: about 140 s at 100,000
+    characters before the fix (simplify review, M2). The fixed resolver takes milliseconds; the bound is
+    generous for the shared CPU."""
+    started = time.monotonic()
+    assert yaml(text)["a"] == text[3:]
+    assert time.monotonic() - started < 5
+
+
 def test_a_64_character_number_is_accepted():
     assert yaml("a: " + "9" * 64)["a"] == int("9" * 64)
 
@@ -132,8 +143,6 @@ def test_a_yaml_merge_key_is_rejected():
 
 @pytest.mark.parametrize("char", [LS, PS, NEL, chr(1), chr(0x1F), chr(0x7F), chr(0x9F)])
 def test_json_keys_with_control_or_line_separator_characters_are_rejected(char):
-    raw = js(json.dumps({"ok": 1}))  # sanity: a normal key parses
-    assert raw == {"ok": 1}
     escaped = BS + "u" + format(ord(char), "04x")
     assert code_and_pointer(js, '{"o": {"a' + escaped + 'b": 1}}') == ("key_character", "/o/<?>")
     if char in (LS, PS, NEL):  # raw (unescaped) in JSON source, which JSON allows inside strings
