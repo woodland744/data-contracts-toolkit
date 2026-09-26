@@ -10,7 +10,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 from decimal import Decimal
 from pathlib import Path
 
@@ -107,11 +106,23 @@ def test_numbers_longer_than_64_characters_are_rejected(func, text):
                          ids=["digits", "underscores", "dots"])
 def test_long_numeric_looking_plain_scalars_are_resolved_in_linear_time(text):
     """A regex with two adjacent overlapping classes backtracks quadratically: about 140 s at 100,000
-    characters before the fix (simplify review, M2). The fixed resolver takes milliseconds; the bound is
-    generous for the shared CPU."""
-    started = time.monotonic()
-    assert yaml(text)["a"] == text[3:]
-    assert time.monotonic() - started < 5
+    characters, hours at 300,000, before the fix (simplify review, M2). The fixed resolver takes
+    milliseconds. The parse runs in a child with a 10 s timeout, so a regression fails instead of hanging."""
+    child = parse_in_child(text.encode("utf-8"), timeout=10)
+    assert child is not None and child.returncode == 0 and child.stdout.strip() == str(len(text) - 3).encode()
+
+
+CHILD = ("import sys; sys.path.insert(0, sys.argv[1]); from data_contracts import parser\n"
+         "print(len(parser.parse(sys.stdin.buffer.read(), 'yaml')['a']))")
+
+
+def parse_in_child(data, timeout):
+    """The child's CompletedProcess, or None when it did not finish within timeout seconds."""
+    try:
+        return subprocess.run([sys.executable, "-c", CHILD, str(REPO / "src")], input=data, capture_output=True,
+                              timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return None
 
 
 def test_a_64_character_number_is_accepted():

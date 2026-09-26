@@ -93,7 +93,7 @@ control ambiguous-regex-backtracks src/data_contracts/parser.py \
   '    r"|[-+]?(?=[0-9_.]*[0-9])[0-9_.]+(?:[eE][-+]?[0-9]+)?"' \
   '    r"|[-+]?[0-9_.]*[0-9][0-9_.]*(?:[eE][-+]?[0-9]+)?"' \
   "$P::test_long_numeric_looking_plain_scalars_are_resolved_in_linear_time[digits]" \
-  'assert time.monotonic() - started < 5'
+  'assert child is not None and child.returncode == 0 and child.stdout.strip() == str(len(text) - 3).encode()'
 
 # The envelope (U4)
 control unknown-keys-ignored src/data_contracts/envelope.py \
