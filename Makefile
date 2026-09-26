@@ -23,10 +23,10 @@ BASE_IMAGE := $(shell sed -n 's/^FROM \(python[^ ]*@sha256:[0-9a-f]\{64\}\) AS b
 UV := uv==0.13.0
 
 .PHONY: help build down facts check-compose test-py test-host oracle-check evidence-header ci ci-steps \
-	lock m0-controls m0-controls-steps m1-controls m1-controls-steps subset-doc collect collect-steps
+	lock m0-controls m0-controls-steps m1-controls m1-controls-steps m2-controls m2-controls-steps doc-tables doc-tables-steps collect collect-steps pytest pytest-steps py py-steps
 
 help:
-	@echo "build ci check-compose test-py test-host oracle-check m0-controls m1-controls subset-doc collect lock down"
+	@echo "build ci check-compose test-py test-host oracle-check m0-controls m1-controls m2-controls doc-tables collect lock down"
 
 build:
 	$(COMPOSE) --profile '*' build
@@ -93,9 +93,23 @@ collect:
 collect-steps:
 	$(EXCLUSIVE) collect -- $(DEV) python -m pytest --collect-only -q $(ARGS)
 
-# docs/supported-subset.md's keyword table from src/data_contracts/subset.py (drift-tested).
-subset-doc:
-	$(EXCLUSIVE) subset-doc -- $(DEV) python scripts/render_subset_doc.py
+# Any pytest selection, or any Python file, in dev, in a run project of its own:
+#   make pytest ARGS="tests/parser -k depth"      make py ARGS="docs/evidence/raw/explore.py"
+pytest:
+	$(RUN_PROJECT) pytest pytest-steps ARGS="$(ARGS)"
+pytest-steps:
+	$(EXCLUSIVE) pytest -- $(DEV) python -m pytest $(ARGS)
+py:
+	$(RUN_PROJECT) py py-steps ARGS="$(ARGS)"
+py-steps:
+	$(EXCLUSIVE) py -- $(DEV) python $(ARGS)
+
+# The rendered doc tables (drift-tested): the keyword table of docs/supported-subset.md (subset.py) and the
+# error codes of docs/format.md (parser.py, envelope.py).
+doc-tables:
+	$(RUN_PROJECT) docs doc-tables-steps
+doc-tables-steps:
+	$(EXCLUSIVE) doc-tables -- $(DEV) python scripts/render_doc_tables.py
 
 # Mutation controls in a scratch clone of HEAD (scripts/m0_controls.sh), in a run project.
 m0-controls:
@@ -106,3 +120,7 @@ m1-controls:
 	$(RUN_PROJECT) m1 m1-controls-steps
 m1-controls-steps:
 	$(EXCLUSIVE) m1-controls -- bash scripts/m1_controls.sh
+m2-controls:
+	$(RUN_PROJECT) m2 m2-controls-steps
+m2-controls-steps:
+	$(EXCLUSIVE) m2-controls -- bash scripts/m2_controls.sh

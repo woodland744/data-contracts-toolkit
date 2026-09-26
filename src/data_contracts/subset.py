@@ -12,7 +12,7 @@ has a category and the places it may appear:
   rejected    not part of the 2020-12 dialect this toolkit accepts; the contract is an error
 
 Any keyword not in KEYWORDS is rejected as unknown, except `x-*` extensions (review).
-docs/supported-subset.md renders KEYWORDS with render_table() (scripts/render_subset_doc.py).
+docs/supported-subset.md renders KEYWORDS with render_table() (scripts/render_doc_tables.py).
 """
 
 from dataclasses import dataclass
@@ -23,7 +23,7 @@ ROOT, PROPERTY = "root", "property"
 COMPARED, REVIEW, ANNOTATION, UNSUPPORTED, REJECTED = "compared", "review", "annotation", "unsupported", "rejected"
 PROPERTY_TYPES = ("string", "integer", "number", "boolean", "null")
 EXTENSION_PREFIX = "x-"
-TABLE_START = "<!-- keyword-table:start (scripts/render_subset_doc.py) -->"
+TABLE_START = "<!-- keyword-table:start (scripts/render_doc_tables.py) -->"
 TABLE_END = "<!-- keyword-table:end -->"
 
 

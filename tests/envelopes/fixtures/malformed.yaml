@@ -1,0 +1,4 @@
+format_version: 1
+name: minimal_event
+owner: {team: data-platform
+schema: {type: object}

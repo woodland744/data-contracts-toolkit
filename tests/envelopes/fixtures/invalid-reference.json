@@ -1,0 +1,14 @@
+{
+  "format_version": 1,
+  "name": "minimal_event",
+  "version": 1,
+  "owner": {"team": "data-platform"},
+  "schema": {
+    "type": "object",
+    "properties": {"id": {"$ref": "#/$defs/missing"}},
+    "$defs": {"identifier": {"type": "string"}}
+  },
+  "classifications": {"/id": "internal"},
+  "retention": {"days": 30},
+  "quality": {"indicators": []}
+}

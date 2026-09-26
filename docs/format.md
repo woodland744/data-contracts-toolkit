@@ -4,11 +4,16 @@ A contract is one YAML 1.2 or JSON file holding an **envelope**. The envelope's 
 
 ## Parsing (applies to every input: contracts, indicator manifests, policies, results)
 
-- YAML 1.2 through a safe loader:
-  - Tags, anchors and aliases are refused. So are non-JSON scalars (dates, timestamps, binary, sets).
-  - Duplicate keys are refused in YAML and JSON alike.
-  - Numbers are exact decimals, never floats. NaN and infinities are refused.
-- Strings and keys must be valid UTF-8 with no lone surrogates. Keys must not contain C0, C1, U+2028 or U+2029.
+- YAML 1.2, read from the parser's event stream with no constructors:
+  - Every tag (including `!`, `!!str` and `!!binary`), anchor, alias, merge key (`<<`) and directive (`%YAML`, `%TAG`) is refused. So is more than one document.
+  - Unquoted values are resolved by the YAML 1.2 core schema, limited to JSON values: null, booleans, integers and decimals.
+  - An unquoted value that YAML 1.1 reads differently is refused, never coerced. This covers `yes`, `no`, `on`, `off`, `y`, `n`, dates and timestamps, `0o17`, `0x1F`, `1_000`, `1:20`, `017`, `+1`, `.5` and `1.2.3`. Quote such a value to make it a string.
+  - Raw U+0085, U+2028 and U+2029 are refused anywhere in YAML source, because the YAML parser would fold or split them. So are a carriage return without a following line feed, and control or non-printable characters. Write any of them as an escape in a double-quoted string.
+  - Duplicate keys are refused in YAML and JSON alike. Keys must be strings.
+  - Numbers are exact decimals, never floats. NaN and infinities are refused, and so is any number written with more than 64 characters.
+- Nesting depth is counted while parsing (the YAML events, or a scan of the JSON brackets before `json.loads`). Depth 33 or more fails as `too_deep` without recursion.
+- A file is opened without following symlinks and without blocking (a FIFO is refused). It must be a regular file whose name ends in `.json`, `.yaml` or `.yml`. A byte order mark is refused.
+- Strings and keys must be valid UTF-8 with no lone surrogates, including escaped ones such as a lone `\ud800` escape. Keys must not contain C0, C1, U+2028 or U+2029.
 - Limits come from the policy: 1 MiB per file and nesting depth 32 by default.
 - Nothing is fetched. Every schema is inline.
 
@@ -70,3 +75,69 @@ Ids are unique and match `^[a-z][a-z0-9_]{0,63}$`. A contract that references an
 | `limits` | `{max_bytes: 1048576, max_depth: 32}` | input caps for every parsed file |
 
 Every result records the `policy_version` it was checked against.
+
+## Errors and findings
+
+Every problem has a stable code. **Input** errors (the parser) and **configuration** errors (policy, indicator manifest) stop the run with exit 3: the contract could not be checked. **Findings** describe an invalid envelope, exit 1. Each one names the JSON Pointer of its place, a line and column where the parser knows them, and the rule below, and never the offending value. A key appears in a path when it looks like a field name; any other key is shown as `<?>`.
+
+<!-- error-codes:start (scripts/render_doc_tables.py) -->
+
+| Code | Kind | Exit | Rule |
+|---|---|---|---|
+| `not_found` | input | 3 | the file does not exist |
+| `symlink` | input | 3 | the path is a symbolic link; pass the file itself |
+| `not_regular_file` | input | 3 | the path is not a regular file |
+| `unreadable` | input | 3 | the file cannot be read |
+| `too_large` | input | 3 | the file is larger than the size limit |
+| `unsupported_extension` | input | 3 | the file name must end in .json, .yaml or .yml |
+| `invalid_utf8` | input | 3 | the file is not valid UTF-8 |
+| `bom` | input | 3 | a byte order mark is not allowed |
+| `line_separator` | input | 3 | a raw U+0085, U+2028 or U+2029 is not allowed in YAML; write it as an escape |
+| `bare_carriage_return` | input | 3 | a carriage return must be followed by a line feed |
+| `invalid_character` | input | 3 | a control or non-printable character is not allowed in YAML |
+| `invalid_yaml` | input | 3 | the YAML is malformed |
+| `invalid_json` | input | 3 | the JSON is malformed |
+| `multiple_documents` | input | 3 | only one YAML document is allowed |
+| `empty_document` | input | 3 | the document is empty |
+| `directive_not_allowed` | input | 3 | YAML directives (%YAML, %TAG) are not allowed |
+| `tag_not_allowed` | input | 3 | YAML tags are not allowed |
+| `anchor_not_allowed` | input | 3 | YAML anchors are not allowed |
+| `alias_not_allowed` | input | 3 | YAML aliases are not allowed |
+| `merge_key` | input | 3 | the YAML merge key << is not allowed |
+| `too_deep` | input | 3 | nesting is deeper than the depth limit |
+| `duplicate_key` | input | 3 | a key appears twice in one object |
+| `non_string_key` | input | 3 | object keys must be strings |
+| `key_character` | input | 3 | a key contains a control or line separator character |
+| `lone_surrogate` | input | 3 | a string contains a lone surrogate |
+| `nan_or_infinity` | input | 3 | NaN and infinities are not allowed |
+| `number_too_long` | input | 3 | a number is longer than 64 characters |
+| `ambiguous_scalar` | input | 3 | an unquoted value that YAML 1.1 and 1.2 read differently (dates, yes/no, octal, underscores, sexagesimal); quote it |
+| `indicator_manifest_missing` | configuration | 3 | the contract references quality indicators but no indicator manifest was given |
+| `invalid_indicator_manifest` | configuration | 3 | the indicator manifest is not valid |
+| `invalid_policy` | configuration | 3 | the policy is not valid |
+| `envelope_not_object` | finding | 1 | the envelope must be an object |
+| `unknown_key` | finding | 1 | this key is not part of the envelope format |
+| `missing_element` | finding | 1 | a required element is missing |
+| `wrong_type` | finding | 1 | the element has the wrong type |
+| `unsupported_format_version` | finding | 1 | format_version must be the integer 1 |
+| `invalid_name` | finding | 1 | name must match [a-z][a-z0-9_]{0,63} |
+| `invalid_version` | finding | 1 | version must be an integer from 1 to 2147483647 |
+| `invalid_owner_team` | finding | 1 | owner.team must match [a-z0-9][a-z0-9-]{0,63} |
+| `invalid_pointer` | finding | 1 | not a JSON Pointer (RFC 6901) to a field |
+| `unknown_classification_path` | finding | 1 | the pointer does not name a declared top-level property |
+| `unknown_classification` | finding | 1 | the classification is not in the policy's vocabulary |
+| `retention_out_of_domain` | finding | 1 | retention.days is outside the policy's allowed domain |
+| `invalid_indicator_id` | finding | 1 | an indicator id must match [a-z][a-z0-9_]{0,63} |
+| `duplicate_indicator` | finding | 1 | the indicator is listed twice |
+| `unresolved_indicator` | finding | 1 | the indicator is not in the indicator manifest |
+| `invalid_semantics` | finding | 1 | the semantic declaration is not valid |
+| `unknown_semantics_path` | finding | 1 | the pointer does not name a declared top-level property |
+| `schema_not_object` | finding | 1 | the schema's root must be type object |
+| `unsupported_dialect` | finding | 1 | $schema must be https://json-schema.org/draft/2020-12/schema |
+| `invalid_schema` | finding | 1 | the schema is not valid under the 2020-12 meta-schema at this keyword |
+| `unknown_keyword` | finding | 1 | the keyword is not a JSON Schema 2020-12 keyword (extensions start with x-) |
+| `rejected_keyword` | finding | 1 | the keyword is rejected by the supported subset (docs/supported-subset.md) |
+| `invalid_reference` | finding | 1 | $ref must be #/$defs/<name> naming an existing definition |
+| `reference_chain` | finding | 1 | a definition must not itself be a reference |
+
+<!-- error-codes:end -->

@@ -28,7 +28,7 @@ A keyword in none of these rows is rejected as **unknown**, unless it starts wit
 
 ## Keyword table
 
-<!-- keyword-table:start (scripts/render_subset_doc.py) -->
+<!-- keyword-table:start (scripts/render_doc_tables.py) -->
 
 | Keyword | Category | Where | Rule |
 |---|---|---|---|

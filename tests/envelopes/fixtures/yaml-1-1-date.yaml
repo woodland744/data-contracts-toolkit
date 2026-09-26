@@ -1,0 +1,8 @@
+format_version: 1
+name: minimal_event
+version: 1
+owner: {team: data-platform}
+schema: {type: object}
+classifications: {}
+retention: {days: 2026-10-13}
+quality: {indicators: []}

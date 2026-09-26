@@ -222,7 +222,7 @@ M1 decisions (implementer, autonomous, 2026-10-14):
   - `$id` is allowed only at the root.
   - An untyped `enum` or `const` takes its members' types. A bool member is boolean, never integer.
   - Draft-07 and 2019-09 spellings (`definitions`, `dependencies`, `$recursiveRef`) and OpenAPI's `nullable` are rejected.
-  - The table in `docs/supported-subset.md` is rendered from this module by `scripts/render_subset_doc.py` (`make subset-doc`), and a drift test compares them.
+  - The table in `docs/supported-subset.md` is rendered from this module by `scripts/render_subset_doc.py` (`make subset-doc`; renamed in M2 to `scripts/render_doc_tables.py` and `make doc-tables`, KTD27), and a drift test compares them.
   - Later units (U4, U6) take their keyword rules from this module.
 - KTD20. **The feature inventory reads a vendored copy.**
   - Streaming's `contracts/booking-envelope/v1.schema.json` is copied byte for byte to `tests/vendor/streaming/`, from streaming `master` at `6ad319e`. `tests/vendor/streaming/SOURCE.md` records the source and its SHA-256.
@@ -256,6 +256,40 @@ M1 decisions (implementer, autonomous, 2026-10-14):
   - `readOnly` and `writeOnly` stay annotation.
   - The doc table is regenerated, `test_categories_decided_by_name` pins the category, and the M1 control `deprecated-as-annotation` proves the test catches a revert.
   - From now on, test IDs are read with `make collect ARGS=...`: a `run_exclusive` dev run of `pytest --collect-only` in a run project of its own. There are no more bare `docker run` calls.
+
+M2 decisions (implementer, autonomous, 2026-10-14):
+
+- KTD24. **Parser details (`src/data_contracts/parser.py`, refines KTD3).**
+  - **YAML comes from ruamel.yaml's event stream (`YAML(typ="safe", pure=True).parse`).** No constructor runs. The values are built here with a stack, so depth is counted on the start events and 100,000 levels fail at level 33 without recursion.
+  - **Refused YAML forms:**
+    - any tag, including the non-specific `!` (ruamel reports it as tag `'!'`; untagged nodes have none);
+    - any anchor, alias, merge key `<<`, directive or second document.
+  - **Plain scalar resolution.** Plain scalars follow the YAML 1.2 core schema, limited to JSON values. A plain scalar that YAML 1.1 reads differently is refused as `ambiguous_scalar`, not read as a string: `yes`/`no`/`on`/`off`/`y`/`n`, dates, `0o`/`0x`/`0b`, underscores, sexagesimal, a leading zero, `+1`, `.5`, `1.2.3` or `=`. A misread enum member or bound is worse than a quoting requirement.
+  - **Raw line separators in YAML source.** Raw U+0085, U+2028 and U+2029 are refused anywhere in the source. ruamel.yaml folds a raw NEL in a plain scalar into a space; this was observed in the dev image. A bare CR and any YAML non-printable character are refused too.
+  - **Numbers.** A number is at most 64 characters. Values with a fraction or an exponent become `Decimal`, the rest `int`; nothing becomes a float.
+  - **JSON depth.** Depth is checked by a bracket scan outside strings before `json.loads`. `RecursionError` maps to the same code.
+  - **Keys.** A key must not contain a lone surrogate, C0, C1, U+2028 or U+2029. In error pointers, keys are shown only when they look like a field name (`[A-Za-z0-9_.$@:+/~-]{1,64}`, RFC 6901 escaped); any other key becomes `<?>`. Values never appear in an error.
+  - **Files.** A file is opened with `O_NOFOLLOW | O_NONBLOCK`. `fstat` must report a regular file, and the size is checked before and while reading. The extension chooses the parser, and a BOM is refused.
+  - **File tests on both filesystems.** These tests run on the container's own filesystem and on the repo's NTFS mount. Both support FIFOs and symlinks, as verified in the dev image.
+- KTD25. **Envelope check details (`src/data_contracts/envelope.py`).**
+  - **Findings.** 24 stable finding codes, each with a JSON Pointer, are sorted by (path, code) and deduplicated. Configuration errors (`indicator_manifest_missing`, `invalid_indicator_manifest`, `invalid_policy`) are exit 3, separate from findings.
+  - **No cascade.** Without a usable schema (missing, or not an object), pointers are not cross-checked against fields, so one broken schema gives one finding.
+  - **Schema checks.** The schema is checked in four ways:
+    - the 2020-12 meta-schema, with errors reported by path only;
+    - the root must be `type: object`;
+    - `$schema`, if present, must be the 2020-12 URI;
+    - the subset keyword table applied to every subschema (root, property, nested).
+  - **What counts as an error.** Unknown and rejected keywords, and `$id`/`$schema` below the root, are errors. Unsupported keywords are not: compatibility marks them for review. `$ref` must be `#/$defs/<name>` and resolve. A `$ref` inside `$defs`, or one whose target is itself a reference, is `reference_chain`.
+  - **Classifications.** A classification value that is not a string is `wrong_type`. A pointer below a top-level property never names a field.
+  - **The policy file.** It is validated with these bounds: the retention domain within 1..36500, `max_bytes` up to 64 MiB, `max_depth` up to 256, and a vocabulary of unique identifiers.
+- KTD26. **The published envelope schema.**
+  - `src/data_contracts/schemas/envelope.v1.json` is the structural JSON Schema of format v1.
+  - A test runs every envelope case through it and through the checks. The schema must reject exactly the cases with a structural finding.
+  - Cross-checks against the policy, the manifest and the payload schema belong to the checks alone.
+- KTD27. **Tooling.**
+  - `make pytest ARGS=...`, `make py ARGS=...` and `make collect ARGS=...` run in dev under `run_exclusive`, each in a run project of its own. Ad hoc runs use these and never a bare `docker run`.
+  - `scripts/render_subset_doc.py` is renamed `scripts/render_doc_tables.py` (`make doc-tables`). It also renders the error-code table of `docs/format.md`, which a drift test checks.
+  - `tests/test_no_line_splitting.py` is an AST guard. It rejects `splitlines`, `readlines`, `read_text`, `write_text` and text-mode `open` in `src/`, and it shows that it finds each of those forms.
 
 ### High-Level Technical Design
 

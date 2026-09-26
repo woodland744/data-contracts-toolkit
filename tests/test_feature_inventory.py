@@ -142,7 +142,7 @@ def test_the_inventory_reports_a_keyword_outside_the_mapping(change, expected):
 
 
 def test_the_subset_doc_table_is_rendered_from_the_mapping():
-    """docs/supported-subset.md holds subset.render_table() between its markers (scripts/render_subset_doc.py)."""
+    """docs/supported-subset.md holds subset.render_table() between its markers (scripts/render_doc_tables.py)."""
     text = SUBSET_DOC.read_bytes().decode("utf-8")
     start, end = text.index(subset.TABLE_START), text.index(subset.TABLE_END)
     assert text[start:end + len(subset.TABLE_END)] == subset.render_table()

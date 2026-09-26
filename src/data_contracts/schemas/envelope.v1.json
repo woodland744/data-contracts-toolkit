@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dc.local/data-contracts-toolkit/envelope.v1.json",
+  "title": "Contract envelope, format_version 1",
+  "description": "The structure of a contract envelope (docs/format.md). The toolkit's checks also cross-check the payload schema, the policy (classification vocabulary, retention domain) and the indicator manifest, which this schema cannot express.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format_version", "name", "version", "owner", "schema", "classifications", "retention", "quality"],
+  "properties": {
+    "format_version": {"const": 1},
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}(?![\\s\\S])"},
+    "version": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+    "owner": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["team"],
+      "properties": {"team": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}(?![\\s\\S])"}}
+    },
+    "schema": {"type": "object"},
+    "classifications": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/pointer"},
+      "additionalProperties": {"type": "string"}
+    },
+    "retention": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["days"],
+      "properties": {"days": {"type": "integer"}}
+    },
+    "quality": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["indicators"],
+      "properties": {
+        "indicators": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/identifier"}}
+      }
+    },
+    "semantics": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "keys": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/pointer"},
+          "additionalProperties": {"enum": ["event_identity", "entity_identity", "entity_revision"]}
+        },
+        "money": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/pointer"},
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["unit", "currency_field"],
+            "properties": {
+              "unit": {"enum": ["minor", "major"]},
+              "currency_field": {"$ref": "#/$defs/pointer"}
+            }
+          }
+        },
+        "timestamps": {
+          "type": "object",
+          "propertyNames": {"$ref": "#/$defs/pointer"},
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["meaning", "timezone"],
+            "properties": {
+              "meaning": {"type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*(?![\\s\\S])"},
+              "timezone": {"type": "string", "pattern": "^[A-Za-z0-9_+:/-]{1,64}(?![\\s\\S])"}
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "identifier": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}(?![\\s\\S])"},
+    "pointer": {"type": "string", "pattern": "^/(?:[^~\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]|~[01])*(?![\\s\\S])"}
+  }
+}
