@@ -103,8 +103,8 @@ control unknown-keys-ignored src/data_contracts/envelope.py \
   'assert [(f.code, f.path) for f in result.findings] == expected'
 
 control retention-domain-exclusive src/data_contracts/envelope.py \
-  '            elif not policy.retention_min <= days <= policy.retention_max:' \
-  '            elif not policy.retention_min < days <= policy.retention_max:' \
+  '        elif not policy.retention_min <= days <= policy.retention_max:' \
+  '        elif not policy.retention_min < days <= policy.retention_max:' \
   "$E::test_each_case_gives_exactly_its_findings[retention-1]" \
   'assert [(f.code, f.path) for f in result.findings] == expected'
 
