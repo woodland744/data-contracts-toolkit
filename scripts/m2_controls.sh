@@ -118,7 +118,7 @@ control missing-manifest-read-as-empty src/data_contracts/envelope.py \
   '        raise ConfigError("indicator_manifest_missing", "/quality/indicators")' \
   '        indicator_ids = frozenset()' \
   "$E::test_indicators_without_a_manifest_are_a_configuration_error" \
-  'envelope.check(base, envelope.DEFAULT_POLICY, None)'
+  'assert err is not None and (err.code, err.pointer, err.exit_code) == ('
 
 control published-schema-drops-unique-items src/data_contracts/schemas/envelope.v1.json \
   '"type": "array", "uniqueItems": true,' \

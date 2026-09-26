@@ -224,10 +224,18 @@ def test_the_notice_says_nothing_is_enforced():
 
 # --- configuration errors: exit 3, distinct from invalid ---
 
+def config_error(func, *args):
+    """The ConfigError func raises, or None, so the assertion under test names the expected code."""
+    try:
+        func(*args)
+    except ConfigError as exc:
+        return exc
+    return None
+
+
 def test_indicators_without_a_manifest_are_a_configuration_error(base):
-    with pytest.raises(ConfigError) as info:
-        envelope.check(base, envelope.DEFAULT_POLICY, None)
-    assert (info.value.code, info.value.pointer, info.value.exit_code) == (
+    err = config_error(envelope.check, base, envelope.DEFAULT_POLICY, None)
+    assert err is not None and (err.code, err.pointer, err.exit_code) == (
         "indicator_manifest_missing", "/quality/indicators", 3)
 
 
