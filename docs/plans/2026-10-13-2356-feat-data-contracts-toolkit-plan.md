@@ -307,6 +307,25 @@ M2 review fixes (2026-10-14):
   - **One adversarial corpus over every envelope pattern.** The corpus is NEL, U+2028, U+2029, C1 (0x80, 0x9F), DEL, NUL, TAB, LF and CR, at the start, middle and end of a valid value. It runs against each pattern: name, team, identifier, pointer, timezone and free-text meaning. Each check must reject every case in Python and in the matching pattern of `envelope.v1.json`.
   - **An exponent cap.** A number whose adjusted exponent is beyond ±1000 is `number_out_of_range` (exit 3). A 64-character literal can still name `10**999999999`.
 
+M3 decisions (implementer, autonomous, 2026-10-14):
+
+- KTD30. **Sample validation details (`src/data_contracts/payloads.py`).**
+  - **The precondition.** `check_samples(schema, directory)` expects a schema that has passed the envelope checks; the CLI (M5) runs those first.
+  - **Reading samples.** Samples are read by the M2 parser with the policy's limits. They are validated by `Draft202012Validator` with no format checker, so `format` is not asserted.
+  - **Numbers.** A number written with a fraction or an exponent is an exact `Decimal` and never matches `type: integer`; this is consistent with KTD28. JSON Schema would count `1.0` as an integer. The stricter reading matches streaming, which refuses non-integer forms while parsing.
+  - **Findings.**
+    - Each finding is (sample, path, code, rule), sorted. The codes are `sample_invalid` (rule: the keyword), `sample_unreadable` (rule: the parser's code) and `sample_not_json_or_yaml`.
+    - `required` and `additionalProperties: false` give field-level paths: each missing or unexpected field, not the parent object. An unexpected key that is not a field name is shown as `<?N>`.
+    - There is one finding per (path, rule).
+  - **Sample IDs.** A sample ID is the path relative to the samples directory, with every character outside printable ASCII escaped. Symlinks are not followed: a symlinked file or directory is `sample_unreadable` (`symlink`). Files that are not samples are reported, never skipped.
+  - **Configuration errors (exit 3).** These are `samples_not_a_directory`, `samples_unreadable`, `no_samples` and `too_many_samples` (more than 10,000 files).
+  - **Verbose mode (R6).** It adds the value, rendered JSON-like with everything outside printable ASCII escaped and cut at 120 characters. By default no value is kept, so none can reach output.
+  - **R7.** `unsupported` lists the schema pointers payload validation checks but the compatibility subset does not: unsupported keywords, keywords outside their places, and non-scalar property types. Only the outermost one is listed.
+  - **One code table.** `src/data_contracts/codes.py` holds every code (input, configuration, envelope finding, sample finding), and `docs/format.md` renders it. A test checks that no code is defined twice.
+- KTD31. **DoS-style samples are tested in a child with a timeout.**
+  - The cases are: a 1 MiB sample with 80,000 unknown fields, a 1 MiB string against the id pattern, 10,000 samples, and depth 100,000. Each runs in a child process with a timeout, so a regression fails instead of hanging. The control `quadratic-ordinals` proves this.
+  - **Open question for the team lead: contract patterns.** A contract's own `pattern` runs in Python's `re`, which has no timeout. A catastrophically backtracking pattern written by a contract author, such as `^(a+)+$`, can stall payload validation on a crafted sample. M3 does not guard against this. Contract changes are reviewed content in the consuming repository. A guard (validation in a child with a deadline, or a pattern lint) can be added if wanted.
+
 ### High-Level Technical Design
 
 ```mermaid

@@ -112,6 +112,19 @@ def pointer(parts):
     return "".join("/" + segment(part) for part in parts)
 
 
+def with_ordinals(root, path):
+    """A path of plain keys and indexes into root (as jsonschema reports one) with each object key as
+    (key, ordinal), so pointer() can show a key that is not a field name by its position."""
+    out, node = [], root
+    for part in path:
+        if isinstance(node, dict) and isinstance(part, str):
+            out.append((part, list(node).index(part) + 1))
+        else:
+            out.append(part)
+        node = node[part] if isinstance(node, (dict, list)) else None
+    return out
+
+
 # --- files ---
 
 def read_file(path, limits=DEFAULT_LIMITS):

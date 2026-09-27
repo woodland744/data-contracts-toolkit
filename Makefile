@@ -23,10 +23,10 @@ BASE_IMAGE := $(shell sed -n 's/^FROM \(python[^ ]*@sha256:[0-9a-f]\{64\}\) AS b
 UV := uv==0.13.0
 
 .PHONY: help build down facts check-compose test-py test-host oracle-check evidence-header ci ci-steps \
-	lock m0-controls m0-controls-steps m1-controls m1-controls-steps m2-controls m2-controls-steps doc-tables doc-tables-steps collect collect-steps pytest pytest-steps py py-steps
+	lock m0-controls m0-controls-steps m1-controls m1-controls-steps m2-controls m2-controls-steps m3-controls m3-controls-steps doc-tables doc-tables-steps collect collect-steps pytest pytest-steps py py-steps
 
 help:
-	@echo "build ci check-compose test-py test-host oracle-check m0-controls m1-controls m2-controls doc-tables collect lock down"
+	@echo "build ci check-compose test-py test-host oracle-check m0-controls m1-controls m2-controls m3-controls doc-tables collect lock down"
 
 build:
 	$(COMPOSE) --profile '*' build
@@ -124,3 +124,7 @@ m2-controls:
 	$(RUN_PROJECT) m2 m2-controls-steps
 m2-controls-steps:
 	$(EXCLUSIVE) m2-controls -- bash scripts/m2_controls.sh
+m3-controls:
+	$(RUN_PROJECT) m3 m3-controls-steps
+m3-controls-steps:
+	$(EXCLUSIVE) m3-controls -- bash scripts/m3_controls.sh

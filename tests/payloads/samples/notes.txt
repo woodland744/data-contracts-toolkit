@@ -1,0 +1,1 @@
+Not a sample: a text file in the samples directory is reported, never skipped.

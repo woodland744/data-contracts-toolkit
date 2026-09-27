@@ -147,8 +147,8 @@ control published-schema-drops-unique-items src/data_contracts/schemas/envelope.
 control error-table-drifts-from-code src/data_contracts/envelope.py \
   '    "duplicate_indicator": "the indicator is listed twice",' \
   '    "duplicate_indicator": "the indicator appears twice",' \
-  "$E::test_the_format_doc_lists_every_code_from_the_code" \
-  'assert text[start:end + len(envelope.CODES_END)] == envelope.render_codes()'
+  "tests/test_codes.py::test_the_format_doc_lists_every_code_from_the_code" \
+  'assert text[start:end + len(codes.CODES_END)] == codes.render_codes()'
 
 # M2 review fixes (KTD28, KTD29)
 control defs-leaf-only-at-top src/data_contracts/envelope.py \

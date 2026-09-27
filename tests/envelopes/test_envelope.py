@@ -417,12 +417,6 @@ def test_no_configuration_error_echoes_a_value():
     assert CANARY not in str(info.value) + repr(vars(info.value))
 
 
-def test_the_format_doc_lists_every_code_from_the_code():
-    """docs/format.md holds envelope.render_codes() between its markers (scripts/render_doc_tables.py)."""
-    text = (REPO / "docs" / "format.md").read_bytes().decode("utf-8")
-    start, end = text.index(envelope.CODES_START), text.index(envelope.CODES_END)
-    assert text[start:end + len(envelope.CODES_END)] == envelope.render_codes()
-
 
 def test_a_cycle_through_an_applicator_would_recurse_in_payload_validation(base):
     """Why every $ref under $defs is a reference_chain (team lead decision, KTD28): jsonschema follows the

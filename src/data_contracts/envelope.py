@@ -76,23 +76,11 @@ CONFIG_RULES = {
     "indicator_manifest_missing": "the contract references quality indicators but no indicator manifest was given",
     "invalid_indicator_manifest": "the indicator manifest is not valid",
     "invalid_policy": "the policy is not valid",
+    "samples_not_a_directory": "the samples path is not a directory (symlinks are not followed)",
+    "samples_unreadable": "a directory below the samples path cannot be listed",
+    "no_samples": "the samples directory holds no files",
+    "too_many_samples": "the samples directory holds more than 10000 files",
 }
-
-CODES_START = "<!-- error-codes:start (scripts/render_doc_tables.py) -->"
-CODES_END = "<!-- error-codes:end -->"
-CODE_KINDS = (("input", parser.EXIT_CODE, parser.RULES),
-              ("configuration", parser.EXIT_CODE, CONFIG_RULES),
-              ("finding", FINDING_EXIT_CODE, FINDING_RULES))
-
-
-def render_codes():
-    """The error-code table of docs/format.md, markers included."""
-    lines = [CODES_START, "", "| Code | Kind | Exit | Rule |", "|---|---|---|---|"]
-    for kind, exit_code, rules in CODE_KINDS:
-        lines += [f"| `{code}` | {kind} | {exit_code} | {rule} |" for code, rule in rules.items()]
-    lines += ["", CODES_END]
-    return "\n".join(lines)
-
 
 @dataclass(frozen=True, order=True)
 class Finding:
@@ -505,7 +493,7 @@ def subschemas(schema, path):
 
 def _check_schema(schema, fail):
     for error in _META_VALIDATOR.iter_errors(schema):
-        fail("invalid_schema", pointer(["schema", *_with_ordinals(schema, error.absolute_path)]))
+        fail("invalid_schema", pointer(["schema", *parser.with_ordinals(schema, error.absolute_path)]))
     if schema.get("type") != "object":
         fail("schema_not_object", "/schema/type")
     if "$schema" in schema and schema["$schema"] != subset.DIALECT:
@@ -522,17 +510,6 @@ def _check_schema(schema, fail):
         if "$ref" in node and definitions is not None:
             _check_reference(node["$ref"], path, definitions, fail)
 
-
-def _with_ordinals(schema, path):
-    """A meta-schema error path with each object key as (key, ordinal), like every other path here."""
-    out, node = [], schema
-    for part in path:
-        if isinstance(node, dict) and isinstance(part, str):
-            out.append((part, list(node).index(part) + 1))
-        else:
-            out.append(part)
-        node = node[part] if isinstance(node, (dict, list)) else None
-    return out
 
 
 def _check_reference(ref, path, definitions, fail):

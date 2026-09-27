@@ -88,6 +88,30 @@ The policy file has exactly these keys, with these bounds:
 
 A policy that breaks any of these is a configuration error, `invalid_policy` (exit 3). Every envelope result records the policy it was checked against, including its `policy_version`. The result format (M5) publishes it.
 
+## Checking samples
+
+`check-samples` validates every file below a samples directory against the contract's schema, after the envelope checks pass. The samples are read by the same parser, and validated by the pinned jsonschema 2020-12 validator with `format` not asserted (R5).
+
+**Sample IDs.**
+- A sample's ID is its path relative to the samples directory, with `/` separators. Results are sorted by ID, so creation order never matters.
+- Every character outside printable ASCII in a file name is shown escaped (`\uXXXX`).
+- Symlinks are not followed. A symlink, FIFO or other non-file is reported as `sample_unreadable` with the parser's code.
+- A file that does not end in `.json`, `.yaml` or `.yml` is reported as `sample_not_json_or_yaml`, never skipped.
+
+**Findings.** Each finding is (sample, JSON Pointer, code, rule), and the rule is the failing keyword.
+- A `required` finding names each missing field (`/currency`).
+- An `additionalProperties` finding names each unexpected field (`/note`), not their parent object. An unexpected key that does not look like a field name is shown by position (`/<?14>`).
+
+**Numbers.**
+- Numbers are compared exactly: `9007199254740992` fails `maximum: 9007199254740991`.
+- A number written with a fraction or an exponent (`1.0`, `1e3`) is an exact decimal, not an integer, and fails `type: integer`. This matches the envelope rules (KTD28, KTD30).
+
+**Redaction (R6).** Values are redacted by default: a finding names the place and the rule only. Verbose mode adds the offending value, rendered as JSON with every character outside printable ASCII escaped, and cut at 120 characters.
+
+**Unsupported constructs (R7).** The result lists the schema pointers that payload validation checks but the compatibility subset does not: unsupported keywords, keywords outside the places their rule allows, and non-scalar property types.
+
+**Configuration errors (exit 3).** A missing path, a file or symlink in place of the directory, an empty directory, or more than 10,000 files is a configuration error.
+
 ## Errors and findings
 
 Every problem has a stable code. **Input** errors (the parser) and **configuration** errors (policy, indicator manifest) stop the run with exit 3: the contract could not be checked. **Findings** describe an invalid envelope, exit 1.
@@ -132,29 +156,36 @@ There is at most one finding per pointer, and the more specific rule wins. The m
 | `indicator_manifest_missing` | configuration | 3 | the contract references quality indicators but no indicator manifest was given |
 | `invalid_indicator_manifest` | configuration | 3 | the indicator manifest is not valid |
 | `invalid_policy` | configuration | 3 | the policy is not valid |
-| `envelope_not_object` | finding | 1 | the envelope must be an object |
-| `unknown_key` | finding | 1 | this key is not part of the envelope format |
-| `missing_element` | finding | 1 | a required element is missing |
-| `wrong_type` | finding | 1 | the element has the wrong type |
-| `unsupported_format_version` | finding | 1 | format_version must be the integer 1 |
-| `invalid_name` | finding | 1 | name must match [a-z][a-z0-9_]{0,63} |
-| `invalid_version` | finding | 1 | version must be an integer from 1 to 2147483647 |
-| `invalid_owner_team` | finding | 1 | owner.team must match [a-z0-9][a-z0-9-]{0,63} |
-| `invalid_pointer` | finding | 1 | not a JSON Pointer (RFC 6901) to a field |
-| `unknown_classification_path` | finding | 1 | the pointer does not name a declared top-level property |
-| `unknown_classification` | finding | 1 | the classification is not in the policy's vocabulary |
-| `retention_out_of_domain` | finding | 1 | retention.days is outside the policy's allowed domain |
-| `invalid_indicator_id` | finding | 1 | an indicator id must match [a-z][a-z0-9_]{0,63} |
-| `duplicate_indicator` | finding | 1 | the indicator is listed twice |
-| `unresolved_indicator` | finding | 1 | the indicator is not in the indicator manifest |
-| `invalid_semantics` | finding | 1 | the semantic declaration is not valid |
-| `unknown_semantics_path` | finding | 1 | the pointer does not name a declared top-level property |
-| `schema_not_object` | finding | 1 | the schema's root must be type object |
-| `unsupported_dialect` | finding | 1 | $schema must be https://json-schema.org/draft/2020-12/schema |
-| `invalid_schema` | finding | 1 | the schema is not valid under the 2020-12 meta-schema at this keyword |
-| `unknown_keyword` | finding | 1 | the keyword is not a JSON Schema 2020-12 keyword (extensions start with x-) |
-| `rejected_keyword` | finding | 1 | the keyword is rejected by the supported subset (docs/supported-subset.md) |
-| `invalid_reference` | finding | 1 | $ref must be #/$defs/<name> naming an existing definition |
-| `reference_chain` | finding | 1 | a definition must be a leaf: no $ref inside $defs, and no $ref to a definition that is one |
+| `samples_not_a_directory` | configuration | 3 | the samples path is not a directory (symlinks are not followed) |
+| `samples_unreadable` | configuration | 3 | a directory below the samples path cannot be listed |
+| `no_samples` | configuration | 3 | the samples directory holds no files |
+| `too_many_samples` | configuration | 3 | the samples directory holds more than 10000 files |
+| `envelope_not_object` | envelope finding | 1 | the envelope must be an object |
+| `unknown_key` | envelope finding | 1 | this key is not part of the envelope format |
+| `missing_element` | envelope finding | 1 | a required element is missing |
+| `wrong_type` | envelope finding | 1 | the element has the wrong type |
+| `unsupported_format_version` | envelope finding | 1 | format_version must be the integer 1 |
+| `invalid_name` | envelope finding | 1 | name must match [a-z][a-z0-9_]{0,63} |
+| `invalid_version` | envelope finding | 1 | version must be an integer from 1 to 2147483647 |
+| `invalid_owner_team` | envelope finding | 1 | owner.team must match [a-z0-9][a-z0-9-]{0,63} |
+| `invalid_pointer` | envelope finding | 1 | not a JSON Pointer (RFC 6901) to a field |
+| `unknown_classification_path` | envelope finding | 1 | the pointer does not name a declared top-level property |
+| `unknown_classification` | envelope finding | 1 | the classification is not in the policy's vocabulary |
+| `retention_out_of_domain` | envelope finding | 1 | retention.days is outside the policy's allowed domain |
+| `invalid_indicator_id` | envelope finding | 1 | an indicator id must match [a-z][a-z0-9_]{0,63} |
+| `duplicate_indicator` | envelope finding | 1 | the indicator is listed twice |
+| `unresolved_indicator` | envelope finding | 1 | the indicator is not in the indicator manifest |
+| `invalid_semantics` | envelope finding | 1 | the semantic declaration is not valid |
+| `unknown_semantics_path` | envelope finding | 1 | the pointer does not name a declared top-level property |
+| `schema_not_object` | envelope finding | 1 | the schema's root must be type object |
+| `unsupported_dialect` | envelope finding | 1 | $schema must be https://json-schema.org/draft/2020-12/schema |
+| `invalid_schema` | envelope finding | 1 | the schema is not valid under the 2020-12 meta-schema at this keyword |
+| `unknown_keyword` | envelope finding | 1 | the keyword is not a JSON Schema 2020-12 keyword (extensions start with x-) |
+| `rejected_keyword` | envelope finding | 1 | the keyword is rejected by the supported subset (docs/supported-subset.md) |
+| `invalid_reference` | envelope finding | 1 | $ref must be #/$defs/<name> naming an existing definition |
+| `reference_chain` | envelope finding | 1 | a definition must be a leaf: no $ref inside $defs, and no $ref to a definition that is one |
+| `sample_invalid` | sample finding | 1 | the sample does not satisfy the schema at this path; the rule is the failing keyword |
+| `sample_unreadable` | sample finding | 1 | the sample cannot be read or parsed; the rule is the parser's code |
+| `sample_not_json_or_yaml` | sample finding | 1 | a file in the samples directory does not end in .json, .yaml or .yml |
 
 <!-- error-codes:end -->

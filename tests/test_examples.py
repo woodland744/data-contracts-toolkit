@@ -108,8 +108,9 @@ def test_booking_v2_adds_exactly_one_optional_property(v1, v2):
 
 
 def payload_cases():
-    expected = json.loads((EXAMPLES / "payloads" / "expected.json").read_bytes())
-    files = sorted(p.name for p in (EXAMPLES / "payloads").glob("*.json") if p.name != "expected.json")
+    # Raw jsonschema errors, kept beside (not in) the samples directory, which holds samples only.
+    expected = json.loads((EXAMPLES / "payloads.expected-jsonschema.json").read_bytes())
+    files = sorted(p.name for p in (EXAMPLES / "payloads").iterdir())
     assert files == sorted(expected), "every payload has an expectation, and every expectation a payload"
     return sorted(expected.items())
 
