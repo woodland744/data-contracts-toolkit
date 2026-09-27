@@ -69,7 +69,7 @@ FINDING_RULES = {
     "unknown_keyword": "the keyword is not a JSON Schema 2020-12 keyword (extensions start with x-)",
     "rejected_keyword": "the keyword is rejected by the supported subset (docs/supported-subset.md)",
     "invalid_reference": "$ref must be #/$defs/<name> naming an existing definition",
-    "reference_chain": "a definition must not itself be a reference",
+    "reference_chain": "a definition must be a leaf: no $ref inside $defs, and no $ref to a definition that is one",
 }
 
 CONFIG_RULES = {
@@ -275,14 +275,28 @@ def check(value, policy=DEFAULT_POLICY, indicator_ids=None):
     _retention(value, policy, fail)
     _quality(value, indicator_ids, fail)
     _semantics(value, fields, fail)
-    return EnvelopeResult(tuple(sorted(set(found))), policy)
+    return EnvelopeResult(one_per_path(found), policy)
+
+
+# One finding per pointer: the more specific rule wins. invalid_schema (the meta-schema's generic verdict)
+# ranks last, so a rule code at the same place replaces it; otherwise FINDING_RULES order decides.
+_RANK = {code: rank for rank, code in enumerate(sorted(FINDING_RULES, key=lambda c: c == "invalid_schema"))}
+
+
+def one_per_path(found):
+    best = {}
+    for finding in found:
+        if finding.path not in best or _RANK[finding.code] < _RANK[best[finding.path].code]:
+            best[finding.path] = finding
+    return tuple(sorted(best.values()))
 
 
 def _keys(obj, allowed, path, fail, required=None):
-    """unknown_key for each key outside allowed; missing_element for each of required (default: allowed)."""
-    for key in obj:
+    """unknown_key for each key outside allowed (by position, so two such keys never share a path);
+    missing_element for each of required (default: allowed)."""
+    for ordinal, key in enumerate(obj, 1):
         if key not in allowed:
-            fail("unknown_key", pointer(path + [key]))
+            fail("unknown_key", pointer(path + [(key, ordinal)]))
     for key in allowed if required is None else required:
         if key not in obj:
             fail("missing_element", pointer(path + [key]))
@@ -323,8 +337,10 @@ def _schema(value, fail):
         fail("wrong_type", "/schema")
         return None
     _check_schema(schema, fail)
-    properties = schema.get("properties")
-    return set(properties) if isinstance(properties, dict) else set()
+    if "properties" not in schema:
+        return set()
+    properties = schema["properties"]
+    return set(properties) if isinstance(properties, dict) else None  # malformed: reported once, never cascaded
 
 
 def _retention(value, policy, fail):
@@ -361,8 +377,8 @@ def _names_no_field(name, fields):
 def _classifications(value, fields, policy, fail):
     entries = _object(value, "classifications", fail)
     vocabulary = frozenset(policy.classifications)
-    for key, label in (entries or {}).items():
-        path = pointer(["classifications", key])
+    for ordinal, (key, label) in enumerate((entries or {}).items(), 1):
+        path = pointer(["classifications", (key, ordinal)])
         name = field_of(key)
         if name is None:
             fail("invalid_pointer", path)
@@ -412,8 +428,8 @@ def _semantics(value, fields, fail):
         if not isinstance(semantics[part], dict):
             fail("wrong_type", pointer(["semantics", part]))
             continue
-        for key, declared in semantics[part].items():
-            path = ["semantics", part, key]
+        for ordinal, (key, declared) in enumerate(semantics[part].items(), 1):
+            path = ["semantics", part, (key, ordinal)]
             _semantic_pointer(key, path, fields, fail)
             check_entry(declared, path, fields, fail)
 
@@ -476,7 +492,8 @@ def subschemas(schema, path):
         for key in _SCHEMA_MAPS:
             if isinstance(node.get(key), dict):
                 where = child if key in ("properties", "$defs") else subset.NESTED
-                stack += [(here + [key, name], where, sub) for name, sub in node[key].items() if isinstance(sub, dict)]
+                stack += [(here + [key, (name, ordinal)], where, sub)
+                          for ordinal, (name, sub) in enumerate(node[key].items(), 1) if isinstance(sub, dict)]
         for key in _SCHEMA_VALUES:
             if isinstance(node.get(key), dict):
                 stack.append((here + [key], child if key == "additionalProperties" else subset.NESTED, node[key]))
@@ -488,12 +505,13 @@ def subschemas(schema, path):
 
 def _check_schema(schema, fail):
     for error in _META_VALIDATOR.iter_errors(schema):
-        fail("invalid_schema", pointer(["schema", *error.absolute_path]))
+        fail("invalid_schema", pointer(["schema", *_with_ordinals(schema, error.absolute_path)]))
     if schema.get("type") != "object":
         fail("schema_not_object", "/schema/type")
     if "$schema" in schema and schema["$schema"] != subset.DIALECT:
         fail("unsupported_dialect", "/schema/$schema")
-    definitions = schema.get("$defs") if isinstance(schema.get("$defs"), dict) else {}
+    # A malformed $defs is reported once (invalid_schema); references into it are then not checked.
+    definitions = schema.get("$defs", {}) if isinstance(schema.get("$defs", {}), dict) else None
     for path, location, node in subschemas(schema, ["schema"]):
         for keyword in node:
             rule = subset.rule_for(keyword)
@@ -501,17 +519,31 @@ def _check_schema(schema, fail):
                 fail("unknown_keyword", pointer(path + [keyword]))
             elif rule.category == subset.REJECTED or (keyword in ("$id", "$schema") and location != subset.ROOT):
                 fail("rejected_keyword", pointer(path + [keyword]))
-        if "$ref" in node:
+        if "$ref" in node and definitions is not None:
             _check_reference(node["$ref"], path, definitions, fail)
 
 
+def _with_ordinals(schema, path):
+    """A meta-schema error path with each object key as (key, ordinal), like every other path here."""
+    out, node = [], schema
+    for part in path:
+        if isinstance(node, dict) and isinstance(part, str):
+            out.append((part, list(node).index(part) + 1))
+        else:
+            out.append(part)
+        node = node[part] if isinstance(node, (dict, list)) else None
+    return out
+
+
 def _check_reference(ref, path, definitions, fail):
-    """path is the referring schema's: ["schema", ...]. A root $defs entry is ["schema", "$defs", name]."""
+    """path is the referring schema's: ["schema", ...]. Definitions are leaf schemas (KTD28): any $ref at or
+    below a root $defs entry (["schema", "$defs", name, ...]) is a reference_chain, so no cycle, through
+    `not`, `anyOf` or any other applicator, can reach payload validation."""
     match = REF.match(ref) if isinstance(ref, str) else None
     if match is None or match.group(1) not in definitions:
         fail("invalid_reference", pointer(path + ["$ref"]))
         return
     target = definitions[match.group(1)]
-    in_root_defs = len(path) == 3 and path[1] == "$defs"
+    in_root_defs = len(path) >= 3 and path[1] == "$defs"
     if in_root_defs or (isinstance(target, dict) and "$ref" in target):
         fail("reference_chain", pointer(path + ["$ref"]))

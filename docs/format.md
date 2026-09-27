@@ -10,7 +10,7 @@ A contract is one YAML 1.2 or JSON file holding an **envelope**. The envelope's 
   - An unquoted value that YAML 1.1 reads differently is refused, never coerced. This covers `yes`, `no`, `on`, `off`, `y`, `n`, dates and timestamps, `0o17`, `0x1F`, `1_000`, `1:20`, `017`, `+1`, `.5` and `1.2.3`. Quote such a value to make it a string.
   - Raw U+0085, U+2028 and U+2029 are refused anywhere in YAML source, because the YAML parser would fold or split them. So are a carriage return without a following line feed, and control or non-printable characters. Write any of them as an escape in a double-quoted string.
   - Duplicate keys are refused in YAML and JSON alike. Keys must be strings.
-  - Numbers are exact decimals, never floats. NaN and infinities are refused, and so is any number written with more than 64 characters.
+  - Numbers are exact decimals, never floats. NaN and infinities are refused. So is any number written with more than 64 characters, and any number whose magnitude is beyond 10^1000 or below 10^-1000 (`number_out_of_range`). A short literal such as `1e999999999` would otherwise name an enormous value.
 - Nesting depth is counted while parsing (the YAML events, or a scan of the JSON brackets before `json.loads`). Depth 33 or more fails as `too_deep` without recursion.
 - A file is opened without following symlinks and without blocking (a FIFO is refused). It must be a regular file whose name ends in `.json`, `.yaml` or `.yml`. A byte order mark is refused.
 - Strings and keys must be valid UTF-8 with no lone surrogates, including escaped ones such as a lone `\ud800` escape. Keys must not contain C0, C1, U+2028 or U+2029.
@@ -21,7 +21,7 @@ A contract is one YAML 1.2 or JSON file holding an **envelope**. The envelope's 
 
 | Key | Required | Rule |
 |---|---|---|
-| `format_version` | yes | the integer `1` |
+| `format_version` | yes | the integer `1`. `format_version`, `version` and `retention.days` must be JSON integers: `1.0` or `1e0` is an exact decimal, not an integer, and is refused. `schemas/envelope.v1.json` agrees, with `type: integer`. |
 | `name` | yes | `^[a-z][a-z0-9_]{0,63}$`, the stable contract identity |
 | `version` | yes | integer `1` to `2147483647`, the contract's revision |
 | `owner.team` | yes | non-empty identifier `^[a-z0-9][a-z0-9-]{0,63}$`; no network lookup |
@@ -92,7 +92,9 @@ A policy that breaks any of these is a configuration error, `invalid_policy` (ex
 
 Every problem has a stable code. **Input** errors (the parser) and **configuration** errors (policy, indicator manifest) stop the run with exit 3: the contract could not be checked. **Findings** describe an invalid envelope, exit 1.
 
-Each one names the JSON Pointer of its place and the rule below, and never the offending value. File-level input errors have no pointer. Input errors also carry the line and column when the parser knows them; findings carry the pointer only. A key appears in a path when it looks like a field name; any other key is shown as `<?>`.
+Each one names the JSON Pointer of its place and the rule below, and never the offending value. File-level input errors have no pointer. Input errors also carry the line and column when the parser knows them; findings carry the pointer only. A key appears in a path when it looks like a field name. Any other key is shown as `<?N>`, where N is its 1-based position in its object, so two such keys never share a path.
+
+There is at most one finding per pointer, and the more specific rule wins. The meta-schema's generic `invalid_schema` gives way to a rule code at the same place (for example `rejected_keyword` for a nested `$id: 5`). Otherwise the order of the table below decides. A malformed schema, `properties` or `$defs` is reported once, and pointers or references into it are then not cross-checked.
 
 <!-- error-codes:start (scripts/render_doc_tables.py) -->
 
@@ -125,6 +127,7 @@ Each one names the JSON Pointer of its place and the rule below, and never the o
 | `lone_surrogate` | input | 3 | a string contains a lone surrogate |
 | `nan_or_infinity` | input | 3 | NaN and infinities are not allowed |
 | `number_too_long` | input | 3 | a number is longer than 64 characters |
+| `number_out_of_range` | input | 3 | a number's magnitude is beyond 10^1000 or below 10^-1000 |
 | `ambiguous_scalar` | input | 3 | an unquoted value that YAML 1.1 and 1.2 read differently (dates, yes/no, octal, underscores, sexagesimal); quote it |
 | `indicator_manifest_missing` | configuration | 3 | the contract references quality indicators but no indicator manifest was given |
 | `invalid_indicator_manifest` | configuration | 3 | the indicator manifest is not valid |
@@ -152,6 +155,6 @@ Each one names the JSON Pointer of its place and the rule below, and never the o
 | `unknown_keyword` | finding | 1 | the keyword is not a JSON Schema 2020-12 keyword (extensions start with x-) |
 | `rejected_keyword` | finding | 1 | the keyword is rejected by the supported subset (docs/supported-subset.md) |
 | `invalid_reference` | finding | 1 | $ref must be #/$defs/<name> naming an existing definition |
-| `reference_chain` | finding | 1 | a definition must not itself be a reference |
+| `reference_chain` | finding | 1 | a definition must be a leaf: no $ref inside $defs, and no $ref to a definition that is one |
 
 <!-- error-codes:end -->

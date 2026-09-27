@@ -12,7 +12,8 @@ counted by a scan of the text before json.loads recurses. Either way, deep input
 `too_deep`, never with a RecursionError.
 
 Every failure is an InputError: a stable code, the JSON Pointer of the place (key segments shown
-only when they look like field names, otherwise `<?>`), a line and column where known, and
+only when they look like field names, otherwise `<?N>`, N the key's 1-based position in its
+object, so two such keys never share a path), a line and column where known, and
 exit code 3. Its message is fixed per code and never contains the offending value.
 """
 
@@ -32,6 +33,7 @@ from ruamel.yaml.error import MarkedYAMLError, YAMLError
 EXIT_CODE = 3
 EXTENSIONS = {".json": "json", ".yaml": "yaml", ".yml": "yaml"}
 MAX_NUMBER_CHARS = 64
+MAX_EXPONENT = 1000  # bound on a Decimal's adjusted exponent (the place of its most significant digit)
 
 RULES = {
     "not_found": "the file does not exist",
@@ -61,6 +63,7 @@ RULES = {
     "lone_surrogate": "a string contains a lone surrogate",
     "nan_or_infinity": "NaN and infinities are not allowed",
     "number_too_long": "a number is longer than 64 characters",
+    "number_out_of_range": "a number's magnitude is beyond 10^1000 or below 10^-1000",
     "ambiguous_scalar": "an unquoted value that YAML 1.1 and 1.2 read differently (dates, yes/no, octal, "
                         "underscores, sexagesimal); quote it",
 }
@@ -93,13 +96,16 @@ class InputError(Exception):
 _SHOWN_SEGMENT = re.compile(r"[A-Za-z0-9_.$@:+/~-]{1,64}(?![\s\S])")
 
 
-def segment(key):
-    """One JSON Pointer segment: an index, a key that looks like a field name (RFC 6901 escaped), or <?>."""
-    if isinstance(key, int):
-        return str(key)
+def segment(part):
+    """One JSON Pointer segment. part is an index, a fixed name, or (key, ordinal) for a key taken from an
+    input object: shown RFC 6901 escaped when it looks like a field name, otherwise <?ordinal> (<?> for
+    a name with no ordinal)."""
+    if isinstance(part, int):
+        return str(part)
+    key, ordinal = part if isinstance(part, tuple) else (part, None)
     if _SHOWN_SEGMENT.match(key):
         return key.replace("~", "~0").replace("/", "~1")
-    return "<?>"
+    return "<?>" if ordinal is None else f"<?{ordinal}>"
 
 
 def pointer(parts):
@@ -176,10 +182,18 @@ _SURROGATE = re.compile("[" + chr(0xD800) + "-" + chr(0xDFFF) + "]")
 
 
 def _check_key(key, path):
+    """path ends with the key's own (key, ordinal) segment, so a bad key is reported as <?ordinal>."""
     if _SURROGATE.search(key):
-        raise InputError("lone_surrogate", pointer(path) + "/<?>")
+        raise InputError("lone_surrogate", pointer(path))
     if _KEY_FORBIDDEN.search(key):
-        raise InputError("key_character", pointer(path) + "/<?>")
+        raise InputError("key_character", pointer(path))
+
+
+def _decimal(literal, location, mark=()):
+    value = Decimal(literal)
+    if abs(value.adjusted()) > MAX_EXPONENT:
+        raise InputError("number_out_of_range", location, *mark)
+    return value
 
 
 def _check_string(value, path):
@@ -203,6 +217,10 @@ def _json_number(literal, convert):
     if len(literal) > MAX_NUMBER_CHARS:
         raise InputError("number_too_long", None)
     return convert(literal)
+
+
+def _json_decimal(literal):
+    return _decimal(_json_number(literal, str), "")
 
 
 def _json_constant(_name):
@@ -233,7 +251,7 @@ def _json_depth(text, max_depth):
 def _parse_json(text, limits):
     _json_depth(text, limits.max_depth)
     try:
-        raw = json.loads(text, object_pairs_hook=_Pairs, parse_float=lambda s: _json_number(s, Decimal),
+        raw = json.loads(text, object_pairs_hook=_Pairs, parse_float=_json_decimal,
                          parse_int=lambda s: _json_number(s, int), parse_constant=_json_constant)
     except json.JSONDecodeError as exc:
         raise InputError("invalid_json", "", exc.lineno, exc.colno) from None
@@ -245,11 +263,12 @@ def _parse_json(text, limits):
 def _json_value(raw, path):
     if isinstance(raw, _Pairs):
         out = {}
-        for key, value in raw:
-            _check_key(key, path)
+        for ordinal, (key, value) in enumerate(raw, 1):
+            here = path + [(key, ordinal)]
+            _check_key(key, here)
             if key in out:
-                raise InputError("duplicate_key", pointer(path + [key]))
-            out[key] = _json_value(value, path + [key])
+                raise InputError("duplicate_key", pointer(here))
+            out[key] = _json_value(value, here)
         return out
     if isinstance(raw, list):
         return [_json_value(item, path + [index]) for index, item in enumerate(raw)]
@@ -293,7 +312,7 @@ def _resolve_plain(value, path, mark):
     if _JSON_DECIMAL.match(value):
         if len(value) > MAX_NUMBER_CHARS:
             raise InputError("number_too_long", pointer(path), *mark)
-        return int(value) if _JSON_INT.match(value) else Decimal(value)
+        return int(value) if _JSON_INT.match(value) else _decimal(value, pointer(path), mark)
     if _NAN_INF.match(value):
         raise InputError("nan_or_infinity", pointer(path), *mark)
     if _AMBIGUOUS.match(value):
@@ -311,7 +330,7 @@ class _Container:
     def __init__(self, path, is_map):
         self.path, self.is_map = path, is_map
         self.value = {} if is_map else []
-        self.key = None  # a mapping's pending key, or None when the next scalar is a key
+        self.key = None  # a mapping's pending (key, ordinal), or None when the next scalar is a key
 
     def child_path(self):
         if not self.is_map:
@@ -398,15 +417,16 @@ def _scalar(event, parent, path):
 def _set_key(container, key, event):
     if not isinstance(key, str):
         raise InputError("non_string_key", pointer(container.path), *_mark(event))
-    _check_key(key, container.path)
+    here = container.path + [(key, len(container.value) + 1)]
+    _check_key(key, here)
     if key in container.value:
-        raise InputError("duplicate_key", pointer(container.path + [key]), *_mark(event))
-    container.key = key
+        raise InputError("duplicate_key", pointer(here), *_mark(event))
+    container.key = here[-1]
 
 
 def _attach(container, value):
     if container.is_map:
-        container.value[container.key] = value
+        container.value[container.key[0]] = value
         container.key = None
     else:
         container.value.append(value)

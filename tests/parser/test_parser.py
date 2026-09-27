@@ -125,6 +125,21 @@ def parse_in_child(data, timeout):
         return None
 
 
+@pytest.mark.parametrize(("func", "text"), [
+    (yaml, "a: 1e1001"), (yaml, "a: 1e-1001"), (yaml, "a: 0.1e1002"), (yaml, "a: 1e" + "0" * 50 + "1001"),
+    (js, '{"a": 1e1001}'), (js, '{"a": -1E-1001}'), (js, '{"a": 12345e999}'),
+], ids=["yaml-big", "yaml-small", "yaml-adjusted", "yaml-padded", "json-big", "json-small", "json-adjusted"])
+def test_exponents_beyond_1000_are_rejected(func, text):
+    """A 64-character literal can still name 10**999999999; such a value is refused before anything computes with
+    it. The bound is on the adjusted exponent (the position of the most significant digit)."""
+    assert code_and_pointer(func, text) == ("number_out_of_range", "/a" if func is yaml else "")
+
+
+@pytest.mark.parametrize("text", ["1e1000", "1e-1000", "9.99e1000", "123e998"])
+def test_exponents_up_to_1000_are_accepted(text):
+    assert yaml(f"a: {text}")["a"] == js(f'{{"a": {text}}}')["a"] == Decimal(text)
+
+
 def test_a_64_character_number_is_accepted():
     assert yaml("a: " + "9" * 64)["a"] == int("9" * 64)
 
@@ -155,15 +170,17 @@ def test_a_yaml_merge_key_is_rejected():
 @pytest.mark.parametrize("char", [LS, PS, NEL, chr(1), chr(0x1F), chr(0x7F), chr(0x9F)])
 def test_json_keys_with_control_or_line_separator_characters_are_rejected(char):
     escaped = BS + "u" + format(ord(char), "04x")
-    assert code_and_pointer(js, '{"o": {"a' + escaped + 'b": 1}}') == ("key_character", "/o/<?>")
+    assert code_and_pointer(js, '{"o": {"a' + escaped + 'b": 1}}') == ("key_character", "/o/<?1>")
+    assert code_and_pointer(js, '{"o": {"x": 1, "a' + escaped + 'b": 1}}') == ("key_character", "/o/<?2>")
     if char in (LS, PS, NEL):  # raw (unescaped) in JSON source, which JSON allows inside strings
-        assert code_and_pointer(js, '{"o": {"a' + char + 'b": 1}}') == ("key_character", "/o/<?>")
+        assert code_and_pointer(js, '{"o": {"a' + char + 'b": 1}}') == ("key_character", "/o/<?1>")
 
 
 @pytest.mark.parametrize("char", [LS, PS, NEL, chr(1), chr(0x9F)])
 def test_yaml_keys_with_escaped_control_or_line_separator_characters_are_rejected(char):
     escaped = BS + "u" + format(ord(char), "04x")
-    assert code_and_pointer(yaml, 'o:\n  "a' + escaped + 'b": 1\n') == ("key_character", "/o/<?>")
+    assert code_and_pointer(yaml, 'o:\n  "a' + escaped + 'b": 1\n') == ("key_character", "/o/<?1>")
+    assert code_and_pointer(yaml, 'o:\n  x1: 1\n  x2: 2\n  "a' + escaped + 'b": 1\n') == ("key_character", "/o/<?3>")
 
 
 # --- characters and encoding ---
@@ -190,7 +207,7 @@ def test_raw_line_separators_inside_json_strings_are_data():
     (yaml, 'a: ["ok", "' + BS + 'udfff"]', "/a/1"),
     (js, '{"a": "' + BS + 'ud800"}', "/a"),
     (js, '{"a": {"b": "x' + BS + 'udc00y"}}', "/a/b"),
-    (js, '{"' + BS + 'ud800": 1}', "/<?>"),
+    (js, '{"' + BS + 'ud800": 1}', "/<?1>"),
 ])
 def test_lone_surrogates_are_rejected(func, text, pointer):
     assert code_and_pointer(func, text) == ("lone_surrogate", pointer)
@@ -370,7 +387,7 @@ def test_booking_v1_parses_to_the_vendored_schema():
 # --- every error: exit 3, a fixed message, no value ---
 
 # Values carry the canary; keys are field names and appear in paths when they look like one
-# (anything else is shown as <?>).
+# (anything else is shown as <?N>, N its 1-based position in its object).
 CANARY_CASES = [
     (yaml, f"a: {CANARY}\na: {CANARY}\n"),
     (yaml, f"a: !{CANARY} x\n"),

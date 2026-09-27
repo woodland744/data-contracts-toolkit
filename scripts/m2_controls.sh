@@ -54,7 +54,7 @@ control yaml-1-1-forms-read-as-strings src/data_contracts/parser.py \
   'assert code_and_pointer(yaml, text) == ("ambiguous_scalar", "/a")'
 
 control decimals-become-floats src/data_contracts/parser.py \
-  '        return int(value) if _JSON_INT.match(value) else Decimal(value)' \
+  '        return int(value) if _JSON_INT.match(value) else _decimal(value, pointer(path), mark)' \
   '        return int(value) if _JSON_INT.match(value) else float(value)' \
   "$P::test_types_are_exact_never_float" \
   'assert type(value["a"]) is int and type(value["b"]) is Decimal and type(value["c"]) is Decimal'
@@ -121,8 +121,8 @@ control reference-chain-allowed src/data_contracts/envelope.py \
   'assert [(f.code, f.path) for f in result.findings] == expected'
 
 control defs-detected-by-key-name src/data_contracts/envelope.py \
-  '    in_root_defs = len(path) == 3 and path[1] == "$defs"' \
-  '    in_root_defs = path[-2:-1] == ["$defs"]' \
+  '    in_root_defs = len(path) >= 3 and path[1] == "$defs"' \
+  '    in_root_defs = "$defs" in [p[0] if isinstance(p, tuple) else p for p in path]' \
   "$E::test_each_case_gives_exactly_its_findings[schema-property-named-defs]" \
   'assert [(f.code, f.path) for f in result.findings] == expected'
 
@@ -149,6 +149,67 @@ control error-table-drifts-from-code src/data_contracts/envelope.py \
   '    "duplicate_indicator": "the indicator appears twice",' \
   "$E::test_the_format_doc_lists_every_code_from_the_code" \
   'assert text[start:end + len(envelope.CODES_END)] == envelope.render_codes()'
+
+# M2 review fixes (KTD28, KTD29)
+control defs-leaf-only-at-top src/data_contracts/envelope.py \
+  '    in_root_defs = len(path) >= 3 and path[1] == "$defs"' \
+  '    in_root_defs = len(path) == 3 and path[1] == "$defs"' \
+  "$E::test_each_case_gives_exactly_its_findings[schema-defs-cycle-through-not]" \
+  'assert [(f.code, f.path) for f in result.findings] == expected'
+
+control dynamic-ref-unsupported src/data_contracts/subset.py \
+  '    "$dynamicRef": _rule(REJECTED, _BOTH,' \
+  '    "$dynamicRef": _rule(UNSUPPORTED, _BOTH,' \
+  "$E::test_each_case_gives_exactly_its_findings[schema-dynamic-ref]" \
+  'assert [(f.code, f.path) for f in result.findings] == expected'
+
+control malformed-properties-cascades src/data_contracts/envelope.py \
+  '    return set(properties) if isinstance(properties, dict) else None' \
+  '    return set(properties) if isinstance(properties, dict) else set()' \
+  "$E::test_each_case_gives_exactly_its_findings[schema-properties-not-an-object]" \
+  'assert [(f.code, f.path) for f in result.findings] == expected'
+
+control malformed-defs-cascades src/data_contracts/envelope.py \
+  '    definitions = schema.get("$defs", {}) if isinstance(schema.get("$defs", {}), dict) else None' \
+  '    definitions = schema.get("$defs", {}) if isinstance(schema.get("$defs", {}), dict) else {}' \
+  "$E::test_each_case_gives_exactly_its_findings[schema-defs-not-an-object]" \
+  'assert [(f.code, f.path) for f in result.findings] == expected'
+
+control published-format-version-untyped src/data_contracts/schemas/envelope.v1.json \
+  '"format_version": {"type": "integer", "const": 1},' \
+  '"format_version": {"const": 1},' \
+  "$E::test_the_envelope_schema_agrees_with_the_structural_checks[format-version-decimal]" \
+  'assert published.is_valid(changed(base, change)) == (not structural)'
+
+control two-findings-per-pointer src/data_contracts/envelope.py \
+  '    return EnvelopeResult(one_per_path(found), policy)' \
+  '    return EnvelopeResult(tuple(sorted(set(found))), policy)' \
+  "$E::test_each_case_gives_exactly_its_findings[schema-ref-not-a-string]" \
+  'assert [(f.code, f.path) for f in result.findings] == expected'
+
+control bad-keys-collapse src/data_contracts/envelope.py \
+  '            fail("unknown_key", pointer(path + [(key, ordinal)]))' \
+  '            fail("unknown_key", pointer(path + [key]))' \
+  "$E::test_each_case_gives_exactly_its_findings[two-bad-keys-stay-two]" \
+  'assert [(f.code, f.path) for f in result.findings] == expected'
+
+control name-pattern-dollar-anchor src/data_contracts/envelope.py \
+  'NAME = re.compile(r"[a-z][a-z0-9_]{0,63}(?![\s\S])")' \
+  'NAME = re.compile(r"[a-z][a-z0-9_]{0,63}$")' \
+  "$E::test_every_envelope_pattern_rejects_the_adversarial_corpus_in_python_and_in_the_schema[name]" \
+  'assert (label, accepts(text), published.is_valid(text)) == (label, False, False)'
+
+control published-name-pattern-dollar-anchor src/data_contracts/schemas/envelope.v1.json \
+  '"name": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}(?![\\s\\S])"},' \
+  '"name": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$"},' \
+  "$E::test_every_envelope_pattern_rejects_the_adversarial_corpus_in_python_and_in_the_schema[name]" \
+  'assert (label, accepts(text), published.is_valid(text)) == (label, False, False)'
+
+control exponent-uncapped src/data_contracts/parser.py \
+  '    if abs(value.adjusted()) > MAX_EXPONENT:' \
+  '    if False:' \
+  "$P::test_exponents_beyond_1000_are_rejected[json-big]" \
+  'assert code_and_pointer(func, text) == ("number_out_of_range", "/a" if func is yaml else "")'
 
 [ "$failures" -eq 0 ] || { echo "m2_controls: $failures control(s) did not fail as required" >&2; exit 1; }
 echo "m2_controls: passed (every mutation failed its guarding test at the assertion under test)"

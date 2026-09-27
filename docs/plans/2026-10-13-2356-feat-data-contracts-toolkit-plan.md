@@ -294,6 +294,19 @@ M2 decisions (implementer, autonomous, 2026-10-14):
   - `scripts/render_subset_doc.py` is renamed `scripts/render_doc_tables.py` (`make doc-tables`). It also renders the error-code table of `docs/format.md`, which a drift test checks.
   - `tests/test_no_line_splitting.py` is an AST guard. It rejects `splitlines`, `readlines`, `read_text`, `write_text` and `io.TextIOWrapper` in `src/`. It also rejects every way of opening a file in text mode: `open`, `io.open`, `codecs.open`, `Path.open` and `os.fdopen`. It shows that it finds each of those forms; `os.open` returns a descriptor and is allowed.
 
+M2 review fixes (2026-10-14):
+
+- KTD28. **Definitions are leaf schemas (team lead decision).**
+  - Any `$ref` at or below a root `$defs` entry is `reference_chain`, wherever it sits: under `not`, `anyOf`, `items` or any other applicator. A cycle through an applicator otherwise passed the check, and `jsonschema` then recursed until `RecursionError` during payload validation; a test demonstrates this.
+  - `$dynamicRef` and `$dynamicAnchor` are rejected in the subset (KTD19 table regenerated).
+  - The published schema's `format_version` is `{"type": "integer", "const": 1}`, so it agrees with the checks on integral decimals. Under `const` alone, `Decimal("1")` equals 1. `version` and `retention.days` were already `type: integer`. The two-sided schema test has `format-version-decimal`, `format-version-decimal-point` and `retention-integral-decimal` cases, and `docs/format.md` says it.
+- KTD29. **Further fixes from the review (implementer).**
+  - **No cascades for nested structures.** A `properties` or `$defs` that is present but not an object gives one `invalid_schema`. Pointers are then not cross-checked against fields, and references are not resolved into the malformed `$defs`.
+  - **One finding per pointer.** The more specific rule wins: `invalid_schema` ranks last, and otherwise `FINDING_RULES` order decides.
+  - **Distinct bad keys stay distinct.** A key segment that is not shown is `<?N>`, N its 1-based position in its object, in the parser and in every envelope path, including meta-schema error paths. So two bad keys never collapse into one finding.
+  - **One adversarial corpus over every envelope pattern.** The corpus is NEL, U+2028, U+2029, C1 (0x80, 0x9F), DEL, NUL, TAB, LF and CR, at the start, middle and end of a valid value. It runs against each pattern: name, team, identifier, pointer, timezone and free-text meaning. Each check must reject every case in Python and in the matching pattern of `envelope.v1.json`.
+  - **An exponent cap.** A number whose adjusted exponent is beyond ±1000 is `number_out_of_range` (exit 3). A 64-character literal can still name `10**999999999`.
+
 ### High-Level Technical Design
 
 ```mermaid

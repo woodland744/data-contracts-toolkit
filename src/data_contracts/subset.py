@@ -78,9 +78,11 @@ KEYWORDS = {
         "propertyNames", "patternProperties", "minProperties", "maxProperties", "unevaluatedProperties",
         "items", "prefixItems", "contains", "minContains", "maxContains", "minItems", "maxItems", "uniqueItems",
         "unevaluatedItems", "multipleOf", "contentEncoding", "contentMediaType", "contentSchema",
-        "$anchor", "$dynamicRef", "$dynamicAnchor")},
+        "$anchor")},
     # Other dialects
     "$vocabulary": _rule(REJECTED, _BOTH, "custom vocabularies are not supported"),
+    "$dynamicRef": _rule(REJECTED, _BOTH, "dynamic references are not supported (only #/$defs/<name>)"),
+    "$dynamicAnchor": _rule(REJECTED, _BOTH, "dynamic references are not supported (only #/$defs/<name>)"),
     "$recursiveRef": _rule(REJECTED, _BOTH, "draft 2019-09; not part of 2020-12"),
     "$recursiveAnchor": _rule(REJECTED, _BOTH, "draft 2019-09; not part of 2020-12"),
     "definitions": _rule(REJECTED, _BOTH, "draft-07 spelling; use $defs"),

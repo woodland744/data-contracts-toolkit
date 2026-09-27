@@ -98,10 +98,16 @@ ENVELOPE_CASES = [
     ("unknown-retention-key", put("retention", "months", 1), [("unknown_key", "/retention/months")]),
     ("unknown-quality-key", put("quality", "checks", []), [("unknown_key", "/quality/checks")]),
     ("unknown-semantics-key", put("semantics", "units", {}), [("unknown_key", "/semantics/units")]),
-    ("unknown-key-shown-as-placeholder", put("bad key!", 1), [("unknown_key", "/<?>")]),
+    ("unknown-key-shown-as-placeholder", put("bad key!", 1), [("unknown_key", "/<?10>")]),
+    ("two-bad-keys-stay-two", lambda v: v.update({"bad key!": 1, "other bad!": 2}),
+     [("unknown_key", "/<?10>"), ("unknown_key", "/<?11>")]),
     ("format-version-2", put("format_version", 2), [("unsupported_format_version", "/format_version")]),
     ("format-version-string", put("format_version", "1"), [("unsupported_format_version", "/format_version")]),
     ("format-version-true", put("format_version", True), [("unsupported_format_version", "/format_version")]),
+    ("format-version-decimal", put("format_version", Decimal("1")), [("unsupported_format_version", "/format_version")]),
+    ("format-version-decimal-point", put("format_version", Decimal("1.0")),
+     [("unsupported_format_version", "/format_version")]),
+    ("retention-integral-decimal", put("retention", "days", Decimal("7")), [("wrong_type", "/retention/days")]),
     ("missing-format-version", drop("format_version"), [("missing_element", "/format_version")]),
     ("version-0", put("version", 0), [("invalid_version", "/version")]),
     ("version-negative", put("version", -1), [("invalid_version", "/version")]),
@@ -124,7 +130,8 @@ ENVELOPE_CASES = [
     ("classification-bad-escape", put("classifications", "/a~2", "internal"),
      [("invalid_pointer", "/classifications/~1a~02")]),
     ("classification-empty-pointer", put("classifications", "", "internal"),
-     [("invalid_pointer", "/classifications/<?>")]),
+     [("invalid_pointer", "/classifications/<?14>")]),
+    ("classification-bad-pointer-and-label", put("classifications", "nope", 1), [("wrong_type", "/classifications/nope")]),
     ("unknown-classification", put("classifications", "/customer_id", "secret"),
      [("unknown_classification", "/classifications/~1customer_id")]),
     ("classification-not-a-string", put("classifications", "/customer_id", 1),
@@ -179,6 +186,27 @@ ENVELOPE_CASES = [
      [("invalid_reference", "/schema/properties/event_id/$ref")]),
     ("schema-ref-chain", schema_put("$defs", "alias", {"$ref": "#/$defs/id"}),
      [("reference_chain", "/schema/$defs/alias/$ref")]),
+    ("schema-defs-cycle-through-not", schema_put("$defs", "loop", {"not": {"$ref": "#/$defs/loop"}}),
+     [("reference_chain", "/schema/$defs/loop/not/$ref")]),
+    ("schema-defs-cycle-through-anyof", lambda v: v["schema"]["$defs"].update(
+        a={"anyOf": [{"$ref": "#/$defs/b"}]}, b={"anyOf": [{"type": "string"}, {"$ref": "#/$defs/a"}]}),
+     [("reference_chain", "/schema/$defs/a/anyOf/0/$ref"), ("reference_chain", "/schema/$defs/b/anyOf/1/$ref")]),
+    ("schema-property-uses-defs-cycle", lambda v: (
+        v["schema"]["$defs"].update(loop={"not": {"$ref": "#/$defs/loop"}}),
+        v["schema"]["properties"].update(event_id={"$ref": "#/$defs/loop"})),
+     [("reference_chain", "/schema/$defs/loop/not/$ref")]),
+    ("schema-dynamic-ref", schema_put("properties", "status", {"$dynamicRef": "#meta"}),
+     [("rejected_keyword", "/schema/properties/status/$dynamicRef")]),
+    ("schema-dynamic-anchor", schema_put("$defs", "id", {"type": "string", "$dynamicAnchor": "meta"}),
+     [("rejected_keyword", "/schema/$defs/id/$dynamicAnchor")]),
+    ("schema-properties-not-an-object", schema_put("properties", []), [("invalid_schema", "/schema/properties")]),
+    ("schema-defs-not-an-object", schema_put("$defs", "x"), [("invalid_schema", "/schema/$defs")]),
+    ("schema-nested-id-not-a-string", schema_put("properties", "status", {"$id": 5, "enum": ["x"]}),
+     [("rejected_keyword", "/schema/properties/status/$id")]),
+    ("schema-ref-not-a-string", schema_put("properties", "event_id", {"$ref": 5}),
+     [("invalid_reference", "/schema/properties/event_id/$ref")]),
+    ("schema-bad-property-name-shown-by-position", schema_put("properties", "bad name", {"type": "integer", "minimun": 1}),
+     [("unknown_keyword", "/schema/properties/<?14>/minimun")]),
     ("schema-nullable", schema_put("properties", "currency", {"enum": ["EUR"], "nullable": True}),
      [("rejected_keyword", "/schema/properties/currency/nullable")]),
     ("schema-unknown-keyword", schema_put("properties", "booking_version", {"type": "integer", "minimun": 1}),
@@ -394,3 +422,50 @@ def test_the_format_doc_lists_every_code_from_the_code():
     text = (REPO / "docs" / "format.md").read_bytes().decode("utf-8")
     start, end = text.index(envelope.CODES_START), text.index(envelope.CODES_END)
     assert text[start:end + len(envelope.CODES_END)] == envelope.render_codes()
+
+
+def test_a_cycle_through_an_applicator_would_recurse_in_payload_validation(base):
+    """Why every $ref under $defs is a reference_chain (team lead decision, KTD28): jsonschema follows the
+    cycle until RecursionError."""
+    schema = copy.deepcopy(base["schema"])
+    schema["$defs"]["loop"] = {"not": {"$ref": "#/$defs/loop"}}
+    schema["properties"]["event_id"] = {"$ref": "#/$defs/loop"}
+    with pytest.raises(RecursionError):
+        list(Draft202012Validator(schema).iter_errors({"event_id": "x"}))  # every error, as payload checks need
+
+
+# --- one adversarial corpus over every envelope pattern, in Python and in envelope.v1.json ---
+
+BAD_CHARACTERS = {"NEL": chr(0x85), "LS": chr(0x2028), "PS": chr(0x2029), "C1": chr(0x9F), "C1-low": chr(0x80),
+                  "DEL": chr(0x7F), "NUL": chr(0), "TAB": chr(9), "LF": chr(10), "CR": chr(13)}
+# (name, Python check that accepts a value, the schema location of the same pattern, a valid value)
+PATTERNS = [
+    ("name", lambda s: bool(envelope.NAME.match(s)), ["properties", "name"], "booking_event"),
+    ("team", lambda s: bool(envelope.TEAM.match(s)), ["properties", "owner", "properties", "team"], "booking-data"),
+    ("identifier", lambda s: bool(envelope.IDENTIFIER.match(s)), ["$defs", "identifier"], "completeness"),
+    ("pointer", lambda s: envelope.field_of(s) is not None, ["$defs", "pointer"], "/booking_id"),
+    ("timezone", lambda s: bool(envelope.TIMEZONE.match(s)),
+     ["properties", "semantics", "properties", "timestamps", "additionalProperties", "properties", "timezone"], "UTC"),
+    ("meaning", lambda s: not envelope.FREE_TEXT_FORBIDDEN.search(s),
+     ["properties", "semantics", "properties", "timestamps", "additionalProperties", "properties", "meaning"],
+     "business event time"),
+]
+
+
+def corpus(valid):
+    for label, char in BAD_CHARACTERS.items():
+        yield f"{label}-end", valid + char
+        yield f"{label}-start", char + valid
+        yield f"{label}-middle", valid[:2] + char + valid[2:]
+
+
+@pytest.mark.parametrize(("name", "accepts", "location", "valid"), PATTERNS, ids=[p[0] for p in PATTERNS])
+def test_every_envelope_pattern_rejects_the_adversarial_corpus_in_python_and_in_the_schema(
+        name, accepts, location, valid):
+    schema = envelope.envelope_schema()
+    for key in location:
+        schema = schema[key]
+    published = Draft202012Validator(schema)
+    assert accepts(valid) and published.is_valid(valid)
+    for label, text in corpus(valid):
+        assert (label, accepts(text), published.is_valid(text)) == (label, False, False)

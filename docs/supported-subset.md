@@ -11,7 +11,7 @@ A contract schema is a **root object** whose properties are **scalar property sc
 - The root has `"type": "object"`, `properties`, `required` and `additionalProperties`. `additionalProperties` is `true`, `false` or a property schema, and it sets the domain of undeclared keys.
 - A property schema admits only `string`, `integer`, `number` and `boolean` values. Nullability is written only as a type list containing `"null"`, for example `["string", "null"]`. OpenAPI's `nullable` is rejected.
 - A property without `type` takes the types of its `enum` or `const` members. Streaming's `event_type`, `status`, `currency` and `schema_version` are written this way.
-- `$ref` is allowed only as `#/$defs/<name>` in a property, and is inlined before comparison. Chains, cycles, external references and anything else are errors, and nothing is ever fetched.
+- `$ref` is allowed only as `#/$defs/<name>`, and is inlined before comparison. Definitions are leaf schemas: any `$ref` at or below a `$defs` entry is a `reference_chain`, so no cycle (through `not`, `anyOf` or any other applicator) can reach payload validation. External references and anything else are errors, and nothing is ever fetched. `$dynamicRef` and `$dynamicAnchor` are rejected.
 - Nested objects and arrays (a property of `type` `object` or `array`) are outside the subset. Payload validation still checks them, but compatibility marks them Unsupported, which means `review_required`.
 
 ## Categories
@@ -86,9 +86,9 @@ A keyword in none of these rows is rejected as **unknown**, unless it starts wit
 | `contentMediaType` | unsupported | root and property | validated for payloads; compatibility review_required |
 | `contentSchema` | unsupported | root and property | validated for payloads; compatibility review_required |
 | `$anchor` | unsupported | root and property | validated for payloads; compatibility review_required |
-| `$dynamicRef` | unsupported | root and property | validated for payloads; compatibility review_required |
-| `$dynamicAnchor` | unsupported | root and property | validated for payloads; compatibility review_required |
 | `$vocabulary` | rejected | root and property | custom vocabularies are not supported |
+| `$dynamicRef` | rejected | root and property | dynamic references are not supported (only #/$defs/<name>) |
+| `$dynamicAnchor` | rejected | root and property | dynamic references are not supported (only #/$defs/<name>) |
 | `$recursiveRef` | rejected | root and property | draft 2019-09; not part of 2020-12 |
 | `$recursiveAnchor` | rejected | root and property | draft 2019-09; not part of 2020-12 |
 | `definitions` | rejected | root and property | draft-07 spelling; use $defs |
