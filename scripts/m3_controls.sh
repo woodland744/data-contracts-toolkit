@@ -57,7 +57,7 @@ control symlinked-directories-followed src/data_contracts/payloads.py \
   '            if entry.is_dir(follow_symlinks=False):' \
   '            if entry.is_dir():' \
   "$T::test_a_symlinked_directory_inside_is_not_followed" \
-  'assert rows(payloads.check_samples(schema, samples)) == [["linked", "", "sample_unreadable", "symlink"]]'
+  'assert rows(payloads.check_samples(schema, samples)) == [["linked.yaml", "", "sample_unreadable", "symlink"]]'
 
 control format-asserted src/data_contracts/payloads.py \
   '    return Draft202012Validator(schema)  # no format checker' \
@@ -77,7 +77,7 @@ control quadratic-ordinals src/data_contracts/payloads.py \
   '        return [(base + [(key, ordinal)], value, True) for ordinal, (key, value) in enumerate(instance.items(), 1)' \
   '        return [(base + [(key, list(instance).index(key) + 1)], value, True) for ordinal, (key, value) in enumerate(instance.items(), 1)' \
   "$T::test_a_1_mib_sample_with_80000_unknown_fields" \
-  'assert run_child(tmp_path, timeout=60) == ("1 80000", 0)'
+  'assert run_child(tmp_path, timeout=20) == ("1 80000", 0)'
 
 [ "$failures" -eq 0 ] || { echo "m3_controls: $failures control(s) did not fail as required" >&2; exit 1; }
 echo "m3_controls: passed (every mutation failed its guarding test at the assertion under test)"

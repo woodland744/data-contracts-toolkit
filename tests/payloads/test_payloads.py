@@ -274,7 +274,7 @@ def test_a_1_mib_sample_with_80000_unknown_fields(tmp_path):
     data = json.dumps(base, separators=(",", ":")).encode()
     assert 800 * 1024 < len(data) <= 1024 * 1024
     (tmp_path / "wide.json").write_bytes(data)
-    assert run_child(tmp_path, timeout=60) == ("1 80000", 0)
+    assert run_child(tmp_path, timeout=20) == ("1 80000", 0)  # about 1 s; a quadratic regression takes about 60 s
 
 
 def test_a_1_mib_string_against_the_id_pattern(tmp_path):
@@ -288,7 +288,7 @@ def test_the_maximum_number_of_samples(tmp_path):
     data = (SAMPLES / "wrong-type.json").read_bytes()
     for index in range(payloads.MAX_SAMPLES):
         (tmp_path / f"s{index:05d}.json").write_bytes(data)
-    assert run_child(tmp_path, timeout=120) == (f"{payloads.MAX_SAMPLES} {payloads.MAX_SAMPLES}", 0)
+    assert run_child(tmp_path, timeout=60) == (f"{payloads.MAX_SAMPLES} {payloads.MAX_SAMPLES}", 0)  # about 2 s
 
 
 def test_a_deep_sample_is_unreadable_not_a_crash(tmp_path):
@@ -309,5 +309,5 @@ def test_a_symlinked_directory_inside_is_not_followed(schema, tmp_path):
     samples = tmp_path / "samples"
     samples.mkdir()
     shutil.copy(SAMPLES / "created.json", samples / "created.json")
-    os.symlink(tmp_path / "real", samples / "linked")
-    assert rows(payloads.check_samples(schema, samples)) == [["linked", "", "sample_unreadable", "symlink"]]
+    os.symlink(tmp_path / "real", samples / "linked.yaml")
+    assert rows(payloads.check_samples(schema, samples)) == [["linked.yaml", "", "sample_unreadable", "symlink"]]
