@@ -326,6 +326,17 @@ M3 decisions (implementer, autonomous, 2026-10-14):
   - The cases are: a 1 MiB sample with 80,000 unknown fields, a 1 MiB string against the id pattern, 10,000 samples, and depth 100,000. Each runs in a child process with a timeout, so a regression fails instead of hanging. The control `quadratic-ordinals` proves this.
   - **Open question for the team lead: contract patterns.** A contract's own `pattern` runs in Python's `re`, which has no timeout. A catastrophically backtracking pattern written by a contract author, such as `^(a+)+$`, can stall payload validation on a crafted sample. M3 does not guard against this. Contract changes are reviewed content in the consuming repository. A guard (validation in a child with a deadline, or a pattern lint) can be added if wanted.
 
+- KTD32. **Fixes from the M3 simplify review (implementer).**
+  - **Ordinals once per object.** `with_ordinals` memoises each object's `{key: ordinal}` per payload. It had cost O(width) per error: about 14 s for one sample whose 40,000 extra keys each fail an `additionalProperties` schema.
+  - **`required` expanded once.** Each `required` or `additionalProperties` application is expanded once. jsonschema yields one error per missing name, and each had re-expanded the whole list: about 56 s for 20,000 names.
+  - **Verbose rendering stops early.** It stops once past 120 characters, with byte-identical output. A test checks it against an independent full renderer.
+  - **`patternProperties` patterns are compiled once.**
+  - **Non-regular entries are judged before the extension.** A symlink or FIFO is `sample_unreadable` whatever its name. The extension rule is the parser's own (`kind_of`), so a file named `.json` is not a sample.
+  - **Missing fields stay distinct.** A missing field that is not field-like is shown as `<?N>`, N its position in `required`, so two such fields never collapse.
+  - **The directory walk is bounded.** It counts directories too (at most 2 × `MAX_SAMPLES` entries) and lists lazily. An unlistable entry is `samples_unreadable`.
+  - **Patterns must compile.** A new envelope finding, `invalid_pattern`, reports a `pattern` or `patternProperties` key that does not compile in Python's `re`, so validation can never crash on one.
+  - **Tests and controls.** DoS tests (each in a child with a timeout) cover the two quadratic cases and huge verbose values. There is a control for each fix. `make m1-controls` was repaired: it still named the moved expectation file.
+
 ### High-Level Technical Design
 
 ```mermaid

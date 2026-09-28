@@ -62,7 +62,7 @@ control v2-opens-the-schema examples/booking-v2.yaml \
   tests/test_examples.py::test_booking_v2_adds_exactly_one_optional_property \
   'assert v2 == expected'
 
-control payload-expectation-wrong examples/payloads/expected.json \
+control payload-expectation-wrong examples/payloads.expected-jsonschema.json \
   '{"path": "/amount_minor", "rule": "minimum"}, ' \
   '' \
   "tests/test_examples.py::test_each_example_payload_gives_its_expected_errors[negative-amount-and-version.json]" \

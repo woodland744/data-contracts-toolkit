@@ -7,7 +7,6 @@ that the metadata checks enforce nothing at runtime.
 """
 
 import copy
-import json
 import sys
 from decimal import Decimal
 from pathlib import Path
@@ -200,6 +199,11 @@ ENVELOPE_CASES = [
     ("schema-dynamic-anchor", schema_put("$defs", "id", {"type": "string", "$dynamicAnchor": "meta"}),
      [("rejected_keyword", "/schema/$defs/id/$dynamicAnchor")]),
     ("schema-properties-not-an-object", schema_put("properties", []), [("invalid_schema", "/schema/properties")]),
+    ("schema-pattern-does-not-compile", schema_put("properties", "customer_id", {"type": "string", "pattern": "a("}),
+     [("invalid_pattern", "/schema/properties/customer_id/pattern")]),
+    ("schema-pattern-property-does-not-compile", schema_put("patternProperties", {"(": {"type": "string"}}),
+     [("invalid_pattern", "/schema/patternProperties/<?1>")]),
+    ("schema-pattern-property-compiles", schema_put("patternProperties", {"^x-": {"type": "string"}}), []),
     ("schema-defs-not-an-object", schema_put("$defs", "x"), [("invalid_schema", "/schema/$defs")]),
     ("schema-nested-id-not-a-string", schema_put("properties", "status", {"$id": 5, "enum": ["x"]}),
      [("rejected_keyword", "/schema/properties/status/$id")]),
@@ -415,7 +419,6 @@ def test_no_configuration_error_echoes_a_value():
         envelope.policy_from_value({"policy_version": 1, "classifications": [CANARY + " X"],
                                     "retention_days": {"min": 1, "max": 2}, "limits": {"max_bytes": 1, "max_depth": 1}})
     assert CANARY not in str(info.value) + repr(vars(info.value))
-
 
 
 def test_a_cycle_through_an_applicator_would_recurse_in_payload_validation(base):

@@ -7,35 +7,39 @@ passed the envelope checks (data_contracts.envelope), which the CLI runs first.
 Each finding is (sample, path, code, rule), sorted in that order:
   sample  the file's path relative to the directory, "/"-separated, every character outside
           printable ASCII escaped (\\uXXXX), so a file name can never inject control characters
-  path    the JSON Pointer in the payload. A `required` finding names the missing field and an
-          `additionalProperties` finding the unexpected one, not their parent object.
+  path    the JSON Pointer in the payload. A `required` finding names each missing field and an
+          `additionalProperties` finding each unexpected one, not their parent object. Field names
+          are part of the path; a name that does not look like one is shown as <?N> (N its position
+          in the payload object, or in `required` for a missing field).
   code    sample_invalid (rule: the validator keyword), sample_unreadable (rule: the parser's
           code), sample_not_json_or_yaml
   value   the offending value, escaped and at most MAX_VALUE_CHARS characters, only in verbose
           mode (R6); None otherwise, and never part of str() unless set
 A number written with a fraction or an exponent is a Decimal and never matches `type: integer`
-(KTD30), as in the envelope checks (KTD28).
+(KTD30), as in the envelope checks (KTD28); enum and const still compare it by value.
 
-A missing path, a file or symlink in its place, an empty directory or more than MAX_SAMPLES files is
-a ConfigError (exit 3). Findings exit 1.
+A missing path, a file or symlink in its place, an unlistable directory, an empty directory, or more
+than MAX_SAMPLES files (2 x MAX_SAMPLES entries, directories included) is a ConfigError (exit 3).
+Findings exit 1.
 """
 
+import functools
+import itertools
 import os
 import re
 import stat
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 
 from jsonschema import Draft202012Validator
 
 from . import parser, subset
-from .envelope import ConfigError, subschemas
+from .envelope import FINDING_EXIT_CODE, ConfigError, subschemas
 from .parser import pointer, with_ordinals
 
-FINDING_EXIT_CODE = 1
 MAX_SAMPLES = 10_000
 MAX_VALUE_CHARS = 120
-SAMPLE_EXTENSIONS = tuple(parser.EXTENSIONS)
+MAX_RENDERED_ITEMS = 20
 
 SAMPLE_RULES = {
     "sample_invalid": "the sample does not satisfy the schema at this path; the rule is the failing keyword",
@@ -50,7 +54,7 @@ class SampleFinding:
     path: str
     code: str
     rule: str
-    value: str = None
+    value: str | None = field(default=None, compare=False)  # verbose only; one finding per (path, rule)
 
     def __str__(self):
         rule = f" ({self.rule})" if self.rule else ""
@@ -63,7 +67,7 @@ class SamplesResult:
     findings: tuple
     samples: tuple
     unsupported: tuple  # schema pointers payload validation checks but compatibility does not (R7)
-    verbose: bool = False
+    verbose: bool = False  # whether values were kept; the result format (M5) reports it
 
     @property
     def decision(self):
@@ -90,53 +94,87 @@ def escape(text):
     return "".join(out)
 
 
+class _Full(Exception):
+    """The rendering has passed MAX_VALUE_CHARS: the rest would be cut anyway."""
+
+
 def render_value(value):
-    """A JSON-like rendering of a payload value, escaped, at most MAX_VALUE_CHARS characters."""
-    text = _render(value)
+    """A JSON-like rendering of a payload value, escaped, at most MAX_VALUE_CHARS characters. Rendering
+    stops once past the limit, so a huge value costs O(MAX_VALUE_CHARS); the result equals rendering
+    everything and then cutting (the rendering is built left to right)."""
+    parts, size = [], [0]
+
+    def emit(text):
+        parts.append(text)
+        size[0] += len(text)
+        if size[0] > MAX_VALUE_CHARS:
+            raise _Full
+
+    try:
+        _render(value, emit)
+    except _Full:
+        pass
+    text = "".join(parts)
     return text if len(text) <= MAX_VALUE_CHARS else text[:MAX_VALUE_CHARS - 3] + "..."
 
 
-def _render(value):
+def _render(value, emit):
     if value is None:
-        return "null"
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, (int, Decimal)):
-        return str(value)
-    if isinstance(value, str):
-        return '"' + escape(value) + '"'
-    if isinstance(value, list):
-        return "[" + ", ".join(_render(item) for item in value[:20]) + (", ..." if len(value) > 20 else "") + "]"
-    items = list(value.items())
-    return "{" + ", ".join(f'"{escape(key)}": {_render(item)}' for key, item in items[:20]) + (
-        ", ..." if len(items) > 20 else "") + "}"
+        emit("null")
+    elif isinstance(value, bool):
+        emit("true" if value else "false")
+    elif isinstance(value, (int, Decimal)):
+        emit(str(value))
+    elif isinstance(value, str):
+        emit('"' + escape(value[:MAX_VALUE_CHARS + 1]))  # each character renders to at least one
+        emit('"')
+    elif isinstance(value, list):
+        _render_items([(None, item) for item in value[:MAX_RENDERED_ITEMS]], len(value), "[]", emit)
+    else:
+        _render_items(list(itertools.islice(value.items(), MAX_RENDERED_ITEMS)), len(value), "{}", emit)
+
+
+def _render_items(items, count, brackets, emit):
+    emit(brackets[0])
+    for index, (key, item) in enumerate(items[:MAX_RENDERED_ITEMS]):
+        if index:
+            emit(", ")
+        if key is not None:
+            _render(key, emit)
+            emit(": ")
+        _render(item, emit)
+    emit((", ..." if count > MAX_RENDERED_ITEMS else "") + brackets[1])
 
 
 # --- the samples directory ---
 
 def sample_files(directory):
-    """[(sample ID, path)] for every non-directory entry below directory, sorted by ID. Symlinks are
-    not followed (the parser then refuses them as samples)."""
+    """[(sample ID, path, is a regular file)] for every non-directory entry below directory, sorted by
+    ID. Symlinks are not followed; non-regular entries are reported by the parser's rules."""
     try:
         info = os.lstat(directory)
     except OSError:
         raise ConfigError("samples_not_a_directory") from None
     if not stat.S_ISDIR(info.st_mode):
         raise ConfigError("samples_not_a_directory")
-    found, stack = [], [(os.fspath(directory), [])]
+    found, entries, stack = [], 0, [(os.fspath(directory), "")]
     while stack:
-        here, parts = stack.pop()
+        here, prefix = stack.pop()
         try:
-            entries = list(os.scandir(here))
+            with os.scandir(here) as listing:
+                for entry in listing:
+                    entries += 1
+                    if entries > 2 * MAX_SAMPLES:
+                        raise ConfigError("too_many_samples")
+                    sample = prefix + escape(entry.name)
+                    if entry.is_dir(follow_symlinks=False):
+                        stack.append((entry.path, sample + "/"))
+                        continue
+                    found.append((sample, entry.path, entry.is_file(follow_symlinks=False)))
+                    if len(found) > MAX_SAMPLES:
+                        raise ConfigError("too_many_samples")
         except OSError:
             raise ConfigError("samples_unreadable") from None
-        for entry in entries:
-            if entry.is_dir(follow_symlinks=False):
-                stack.append((entry.path, parts + [entry.name]))
-            else:
-                found.append(("/".join(escape(part) for part in parts + [entry.name]), entry.path))
-                if len(found) > MAX_SAMPLES:
-                    raise ConfigError("too_many_samples")
     if not found:
         raise ConfigError("no_samples")
     return sorted(found)
@@ -151,29 +189,50 @@ def validator_for(schema):
 def check_samples(schema, directory, limits=parser.DEFAULT_LIMITS, verbose=False):
     validator = validator_for(schema)
     findings, samples = [], []
-    for sample, path in sample_files(directory):
+    for sample, path, regular in sample_files(directory):  # sorted by ID, so findings stay sorted
         samples.append(sample)
-        if not path.lower().endswith(SAMPLE_EXTENSIONS):
-            findings.append(SampleFinding(sample, "", "sample_not_json_or_yaml", ""))
-            continue
-        try:
-            payload, _ = parser.load(path, limits)
-        except parser.InputError as exc:
-            findings.append(SampleFinding(sample, exc.pointer or "", "sample_unreadable", exc.code))
-            continue
-        findings += check_payload(validator, payload, sample, verbose)
-    return SamplesResult(tuple(sorted(findings)), tuple(samples), compatibility_gaps(schema), verbose)
+        findings += _check_file(validator, sample, path, regular, limits, verbose)
+    return SamplesResult(tuple(findings), tuple(samples), compatibility_gaps(schema), verbose)
+
+
+def _check_file(validator, sample, path, regular, limits, verbose):
+    try:
+        if not regular:
+            parser.read_file(path, limits)  # refuses a symlink, FIFO or device with its own code
+        parser.kind_of(path)
+    except parser.InputError as exc:
+        if exc.code == "unsupported_extension":
+            return [SampleFinding(sample, "", "sample_not_json_or_yaml", "")]
+        return [SampleFinding(sample, "", "sample_unreadable", exc.code)]
+    try:
+        payload, _ = parser.load(path, limits)
+    except parser.InputError as exc:
+        return [SampleFinding(sample, exc.pointer or "", "sample_unreadable", exc.code)]
+    return check_payload(validator, payload, sample, verbose)
 
 
 def check_payload(validator, payload, sample, verbose=False):
     """Sorted findings of one payload: one per (path, rule)."""
-    found = set()
+    found, expanded, ordinals = {}, set(), {}
     for error in validator.iter_errors(payload):
-        base = with_ordinals(payload, error.absolute_path)
+        if error.validator in ("required", "additionalProperties"):
+            # every error of one keyword application expands to the same fields: expand it once
+            application = (error.validator, tuple(error.absolute_schema_path), tuple(error.absolute_path))
+            if application in expanded:
+                continue
+            expanded.add(application)
+        base = with_ordinals(payload, error.absolute_path, ordinals)
         for parts, value, present in _field_level(error, base):
-            shown = render_value(value) if verbose and present else None
-            found.add(SampleFinding(sample, pointer(parts), "sample_invalid", error.validator, shown))
-    return sorted(found)
+            place = (pointer(parts), error.validator)
+            if place not in found:
+                shown = render_value(value) if verbose and present else None
+                found[place] = SampleFinding(sample, place[0], "sample_invalid", error.validator, shown)
+    return sorted(found.values())
+
+
+@functools.lru_cache(maxsize=4096)
+def _compiled(pattern):
+    return re.compile(pattern)
 
 
 def _field_level(error, base):
@@ -181,13 +240,14 @@ def _field_level(error, base):
     fields of `required`, the unexpected ones of `additionalProperties: false`, else the error's own place."""
     instance = error.instance
     if error.validator == "required" and isinstance(instance, dict):
-        return [(base + [name], None, False) for name in error.validator_value
+        return [(base + [(name, position)], None, False)
+                for position, name in enumerate(error.validator_value, 1)
                 if isinstance(name, str) and name not in instance]
     if error.validator == "additionalProperties" and isinstance(instance, dict):
         declared = error.schema.get("properties") or {}
-        patterns = list((error.schema.get("patternProperties") or {}))
+        patterns = [_compiled(p) for p in (error.schema.get("patternProperties") or {})]
         return [(base + [(key, ordinal)], value, True) for ordinal, (key, value) in enumerate(instance.items(), 1)
-                if key not in declared and not any(re.search(p, key) for p in patterns)]
+                if key not in declared and not any(p.search(key) for p in patterns)]
     return [(base, instance, True)]
 
 

@@ -79,5 +79,66 @@ control quadratic-ordinals src/data_contracts/payloads.py \
   "$T::test_a_1_mib_sample_with_80000_unknown_fields" \
   'assert run_child(tmp_path, timeout=20) == ("1 80000", 0)'
 
+# M3 simplify fixes (KTD32)
+control ordinals-not-memoised src/data_contracts/parser.py \
+  '            ordinals = cache.get(id(node))' \
+  '            ordinals = None' \
+  "$T::test_40000_wrongly_typed_extra_fields_under_an_additional_properties_schema" \
+  'assert run_child(samples, timeout=20, schema=write_schema(tmp_path / "schema.json", open_schema)) == ('
+
+control required-expanded-per-error src/data_contracts/payloads.py \
+  '            if application in expanded:
+                continue' \
+  '            if False:
+                continue' \
+  "$T::test_20000_missing_required_fields" \
+  'assert run_child(samples, timeout=20, schema=write_schema(tmp_path / "schema.json", strict)) == ("1 20000", 0)'
+
+control rendering-unbounded src/data_contracts/payloads.py \
+  "        emit('\"' + escape(value[:MAX_VALUE_CHARS + 1]))  # each character renders to at least one" \
+  "        emit('\"' + escape(value))  # each character renders to at least one" \
+  "$T::test_rendering_escapes_at_most_the_budget" \
+  'assert sum(seen) <= payloads.MAX_VALUE_CHARS + 1'
+
+control truncation-off-by-one src/data_contracts/payloads.py \
+  '    return text if len(text) <= MAX_VALUE_CHARS else text[:MAX_VALUE_CHARS - 3] + "..."' \
+  '    return text if len(text) <= MAX_VALUE_CHARS else text[:MAX_VALUE_CHARS - 2] + "..."' \
+  "$T::test_budgeted_rendering_equals_full_rendering_then_cut[str200]" \
+  'assert payloads.render_value(value) == expected'
+
+control required-value-shown src/data_contracts/payloads.py \
+  '                shown = render_value(value) if verbose and present else None' \
+  '                shown = render_value(value) if verbose else None' \
+  "$T::test_verbose_mode_shows_the_value_only_when_enabled" \
+  'assert loud[("missing-currency.json", "/currency", "required")].value is None  # nothing to show'
+
+control extension-before-file-type src/data_contracts/payloads.py \
+  '        if not regular:
+            parser.read_file(path, limits)  # refuses a symlink, FIFO or device with its own code
+        parser.kind_of(path)' \
+  '        parser.kind_of(path)
+        if not regular:
+            parser.read_file(path, limits)  # refuses a symlink, FIFO or device with its own code' \
+  "$T::test_a_symlink_or_fifo_inside_is_an_unreadable_sample_whatever_its_name" \
+  'assert rows(payloads.check_samples(schema, tmp_path)) == ['
+
+control required-names-collapse src/data_contracts/payloads.py \
+  '        return [(base + [(name, position)], None, False)' \
+  '        return [(base + [name], None, False)' \
+  "$T::test_missing_fields_that_are_not_field_names_stay_distinct" \
+  'assert [(f.path, f.rule) for f in found] == [("/<?14>", "required"), ("/<?15>", "required")]'
+
+control directories-not-counted src/data_contracts/payloads.py \
+  '                    if entries > 2 * MAX_SAMPLES:' \
+  '                    if False:' \
+  "$T::test_too_many_directory_entries_is_a_configuration_error" \
+  'assert err is not None and (err.code, err.exit_code) == ("too_many_samples", 3)'
+
+control patterns-not-compiled src/data_contracts/envelope.py \
+  '    if isinstance(node.get("pattern"), str) and not _compiles(node["pattern"]):' \
+  '    if False:' \
+  "tests/envelopes/test_envelope.py::test_each_case_gives_exactly_its_findings[schema-pattern-does-not-compile]" \
+  'assert [(f.code, f.path) for f in result.findings] == expected'
+
 [ "$failures" -eq 0 ] || { echo "m3_controls: $failures control(s) did not fail as required" >&2; exit 1; }
 echo "m3_controls: passed (every mutation failed its guarding test at the assertion under test)"

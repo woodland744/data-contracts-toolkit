@@ -104,13 +104,20 @@ A policy that breaks any of these is a configuration error, `invalid_policy` (ex
 
 **Numbers.**
 - Numbers are compared exactly: `9007199254740992` fails `maximum: 9007199254740991`.
-- A number written with a fraction or an exponent (`1.0`, `1e3`) is an exact decimal, not an integer, and fails `type: integer`. This matches the envelope rules (KTD28, KTD30).
+- A number written with a fraction or an exponent (`1.0`, `1e3`) is an exact decimal, so it fails `type: integer`. This matches the envelope rules (KTD28, KTD30).
+- `enum` and `const` compare by value, so `1.0` matches a member `1`.
 
-**Redaction (R6).** Values are redacted by default: a finding names the place and the rule only. Verbose mode adds the offending value, rendered as JSON with every character outside printable ASCII escaped, and cut at 120 characters.
+**Redaction (R6).** Values are redacted by default: a finding names the place and the rule only. Field names are part of the path and are not redacted. A name that does not look like a field name is shown as `<?N>`: N is its position in the payload object, or in `required` for a missing field. Verbose mode adds the offending value, rendered as JSON with every character outside printable ASCII escaped, and cut at 120 characters.
 
 **Unsupported constructs (R7).** The result lists the schema pointers that payload validation checks but the compatibility subset does not: unsupported keywords, keywords outside the places their rule allows, and non-scalar property types.
 
-**Configuration errors (exit 3).** A missing path, a file or symlink in place of the directory, an empty directory, or more than 10,000 files is a configuration error.
+**Configuration errors (exit 3).** Each of these is a configuration error:
+- a missing path, or a file or symlink in place of the directory;
+- a directory that cannot be listed;
+- an empty directory;
+- more than 10,000 files, or more than 20,000 entries counting directories.
+
+A contract whose `pattern` or `patternProperties` key does not compile gets the envelope finding `invalid_pattern`, so payload validation never meets it.
 
 ## Errors and findings
 
@@ -159,7 +166,7 @@ There is at most one finding per pointer, and the more specific rule wins. The m
 | `samples_not_a_directory` | configuration | 3 | the samples path is not a directory (symlinks are not followed) |
 | `samples_unreadable` | configuration | 3 | a directory below the samples path cannot be listed |
 | `no_samples` | configuration | 3 | the samples directory holds no files |
-| `too_many_samples` | configuration | 3 | the samples directory holds more than 10000 files |
+| `too_many_samples` | configuration | 3 | the samples directory holds more entries than the limit (docs/format.md) |
 | `envelope_not_object` | envelope finding | 1 | the envelope must be an object |
 | `unknown_key` | envelope finding | 1 | this key is not part of the envelope format |
 | `missing_element` | envelope finding | 1 | a required element is missing |
@@ -184,6 +191,7 @@ There is at most one finding per pointer, and the more specific rule wins. The m
 | `rejected_keyword` | envelope finding | 1 | the keyword is rejected by the supported subset (docs/supported-subset.md) |
 | `invalid_reference` | envelope finding | 1 | $ref must be #/$defs/<name> naming an existing definition |
 | `reference_chain` | envelope finding | 1 | a definition must be a leaf: no $ref inside $defs, and no $ref to a definition that is one |
+| `invalid_pattern` | envelope finding | 1 | the regular expression does not compile (payload validation runs it with Python's re) |
 | `sample_invalid` | sample finding | 1 | the sample does not satisfy the schema at this path; the rule is the failing keyword |
 | `sample_unreadable` | sample finding | 1 | the sample cannot be read or parsed; the rule is the parser's code |
 | `sample_not_json_or_yaml` | sample finding | 1 | a file in the samples directory does not end in .json, .yaml or .yml |

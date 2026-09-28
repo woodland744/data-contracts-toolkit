@@ -70,6 +70,7 @@ FINDING_RULES = {
     "rejected_keyword": "the keyword is rejected by the supported subset (docs/supported-subset.md)",
     "invalid_reference": "$ref must be #/$defs/<name> naming an existing definition",
     "reference_chain": "a definition must be a leaf: no $ref inside $defs, and no $ref to a definition that is one",
+    "invalid_pattern": "the regular expression does not compile (payload validation runs it with Python's re)",
 }
 
 CONFIG_RULES = {
@@ -79,7 +80,7 @@ CONFIG_RULES = {
     "samples_not_a_directory": "the samples path is not a directory (symlinks are not followed)",
     "samples_unreadable": "a directory below the samples path cannot be listed",
     "no_samples": "the samples directory holds no files",
-    "too_many_samples": "the samples directory holds more than 10000 files",
+    "too_many_samples": "the samples directory holds more entries than the limit (docs/format.md)",
 }
 
 @dataclass(frozen=True, order=True)
@@ -509,7 +510,25 @@ def _check_schema(schema, fail):
                 fail("rejected_keyword", pointer(path + [keyword]))
         if "$ref" in node and definitions is not None:
             _check_reference(node["$ref"], path, definitions, fail)
+        _check_patterns(node, path, fail)
 
+
+def _check_patterns(node, path, fail):
+    """Every pattern and patternProperties key must compile, or payload validation would crash on it."""
+    if isinstance(node.get("pattern"), str) and not _compiles(node["pattern"]):
+        fail("invalid_pattern", pointer(path + ["pattern"]))
+    if isinstance(node.get("patternProperties"), dict):
+        for ordinal, key in enumerate(node["patternProperties"], 1):
+            if not _compiles(key):
+                fail("invalid_pattern", pointer(path + ["patternProperties", (key, ordinal)]))
+
+
+def _compiles(pattern):
+    try:
+        re.compile(pattern)
+    except (re.error, RecursionError, OverflowError):
+        return False
+    return True
 
 
 def _check_reference(ref, path, definitions, fail):

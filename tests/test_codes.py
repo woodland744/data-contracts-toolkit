@@ -5,7 +5,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
-from data_contracts import codes, envelope, parser, payloads  # noqa: E402
+from data_contracts import codes  # noqa: E402
 
 
 def test_the_format_doc_lists_every_code_from_the_code():
@@ -15,6 +15,5 @@ def test_the_format_doc_lists_every_code_from_the_code():
 
 
 def test_no_code_is_defined_twice():
-    tables = [parser.RULES, envelope.CONFIG_RULES, envelope.FINDING_RULES, payloads.SAMPLE_RULES]
-    names = [code for table in tables for code in table]
+    names = [code for _, _, rules in codes.CODE_KINDS for code in rules]
     assert len(names) == len(set(names))

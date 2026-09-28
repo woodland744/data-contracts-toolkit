@@ -112,13 +112,19 @@ def pointer(parts):
     return "".join("/" + segment(part) for part in parts)
 
 
-def with_ordinals(root, path):
+def with_ordinals(root, path, cache=None):
     """A path of plain keys and indexes into root (as jsonschema reports one) with each object key as
-    (key, ordinal), so pointer() can show a key that is not a field name by its position."""
+    (key, ordinal), so pointer() can show a key that is not a field name by its position. cache maps
+    id(object) to its {key: ordinal}; pass one dict per root, so many errors in one wide object cost
+    O(width) once, not each."""
+    cache = {} if cache is None else cache
     out, node = [], root
     for part in path:
         if isinstance(node, dict) and isinstance(part, str):
-            out.append((part, list(node).index(part) + 1))
+            ordinals = cache.get(id(node))
+            if ordinals is None:
+                ordinals = cache[id(node)] = {key: ordinal for ordinal, key in enumerate(node, 1)}
+            out.append((part, ordinals[part]))
         else:
             out.append(part)
         node = node[part] if isinstance(node, (dict, list)) else None

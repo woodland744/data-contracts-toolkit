@@ -163,6 +163,16 @@ def test_the_samples_path_must_be_a_directory(schema, tmp_path, kind):
     assert err is not None and (err.code, err.exit_code) == ("samples_not_a_directory", 3)
 
 
+def test_too_many_directory_entries_is_a_configuration_error(schema, tmp_path, monkeypatch):
+    """Directories count too (at most 2 x MAX_SAMPLES entries), so an empty tree cannot be walked forever."""
+    monkeypatch.setattr(payloads, "MAX_SAMPLES", 3)
+    (tmp_path / "s.json").write_bytes(b"{}")
+    for index in range(6):
+        (tmp_path / f"d{index}").mkdir()
+    err = config_error(payloads.check_samples, schema, tmp_path)
+    assert err is not None and (err.code, err.exit_code) == ("too_many_samples", 3)
+
+
 def test_too_many_samples_is_a_configuration_error(schema, tmp_path, monkeypatch):
     monkeypatch.setattr(payloads, "MAX_SAMPLES", 3)
     for index in range(4):
@@ -171,14 +181,25 @@ def test_too_many_samples_is_a_configuration_error(schema, tmp_path, monkeypatch
     assert err is not None and (err.code, err.exit_code) == ("too_many_samples", 3)
 
 
-def test_a_symlink_or_fifo_inside_is_an_unreadable_sample(schema, tmp_path):
+def test_a_symlink_or_fifo_inside_is_an_unreadable_sample_whatever_its_name(schema, tmp_path):
     shutil.copy(SAMPLES / "created.json", tmp_path / "created.json")
     os.symlink(tmp_path / "created.json", tmp_path / "link.json")
+    os.symlink(tmp_path / "created.json", tmp_path / "link")
     os.mkfifo(tmp_path / "pipe.json")
+    os.mkfifo(tmp_path / "pipe.txt")
     assert rows(payloads.check_samples(schema, tmp_path)) == [
+        ["link", "", "sample_unreadable", "symlink"],
         ["link.json", "", "sample_unreadable", "symlink"],
         ["pipe.json", "", "sample_unreadable", "not_regular_file"],
+        ["pipe.txt", "", "sample_unreadable", "not_regular_file"],
     ]
+
+
+def test_the_extension_rule_is_the_parsers(schema, tmp_path):
+    """A file named only `.json` has no extension (os.path.splitext), as the parser decides."""
+    shutil.copy(SAMPLES / "created.json", tmp_path / ".json")
+    shutil.copy(SAMPLES / "created.json", tmp_path / "upper.JSON")
+    assert rows(payloads.check_samples(schema, tmp_path)) == [[".json", "", "sample_not_json_or_yaml", ""]]
 
 
 # --- sample IDs and values never carry raw control characters ---
@@ -197,6 +218,22 @@ def test_verbose_values_are_escaped_and_truncated(schema):
     found = {f.path: f for f in payloads.check_payload(payloads.validator_for(schema), payload, "s.json", verbose=True)}
     assert found["/event_id"].value == '"a\\u2028b\\u001bc"'
     assert len(found["/customer_id"].value) == payloads.MAX_VALUE_CHARS and found["/customer_id"].value.endswith("...")
+
+
+def test_missing_fields_that_are_not_field_names_stay_distinct(schema):
+    """A missing field is shown by its position in `required` when its name is not field-like."""
+    strict = copy.deepcopy(schema)
+    strict["required"] = strict["required"] + ["bad name", "worse name"]
+    payload = parser.load(SAMPLES / "created.json")[0]
+    found = payloads.check_payload(payloads.validator_for(strict), payload, "s.json")
+    assert [(f.path, f.rule) for f in found] == [("/<?14>", "required"), ("/<?15>", "required")]
+
+
+def test_integral_decimals_match_enum_and_const_members(schema):
+    """jsonschema compares Decimal("1.0") == 1 for enum and const; only `type: integer` refuses it (KTD30)."""
+    payload = parser.load(SAMPLES / "created.json")[0]
+    payload["schema_version"] = Decimal("1.0")
+    assert payloads.check_payload(payloads.validator_for(schema), payload, "s.json") == []
 
 
 def test_unknown_keys_that_are_not_field_names_are_shown_by_position(schema):
@@ -219,15 +256,15 @@ def planted():
 
 def test_no_finding_echoes_a_value_by_default(schema):
     found = payloads.check_payload(payloads.validator_for(schema), planted(), "s.json")
-    assert len(found) >= 14  # every field, plus the unknown one
+    assert sorted(f.path for f in found) == sorted([f"/{key}" for key in schema["properties"]] + ["/extra"])
     shown = " ".join(str(f) + repr(f) for f in found)
     assert CANARY not in shown
 
 
 def test_verbose_findings_carry_the_values(schema):
     found = payloads.check_payload(payloads.validator_for(schema), planted(), "s.json", verbose=True)
-    assert all(CANARY in f.value for f in found if f.rule != "required")
-    assert sum(CANARY in str(f) for f in found) >= 14
+    assert len(found) == 14 and all(CANARY in f.value for f in found)
+    assert all(CANARY in str(f) for f in found)
 
 
 # --- R7: what payload validation checks that compatibility does not ---
@@ -253,19 +290,27 @@ def test_every_finding_code_has_a_fixed_rule_text(schema):
 # --- DoS-style inputs: each in a child with a timeout, so a regression fails instead of hanging ---
 
 CHILD = ("import sys; sys.path.insert(0, sys.argv[1]); from data_contracts import parser, payloads\n"
-         "schema = parser.load(sys.argv[2])[0]['schema']\n"
-         "result = payloads.check_samples(schema, sys.argv[3])\n"
+         "value = parser.load(sys.argv[2])[0]\n"
+         "schema = value['schema'] if 'format_version' in value else value\n"
+         "result = payloads.check_samples(schema, sys.argv[3], verbose=sys.argv[4] == 'verbose')\n"
          "print(len(result.samples), len(result.findings))")
 
 
-def run_child(samples, timeout):
-    """(stdout, returncode) of the check in a child, or None when it did not finish in time."""
+def run_child(samples, timeout, schema=None, verbose=False):
+    """(stdout, returncode) of the check in a child, or None when it did not finish in time. schema is a
+    JSON schema file; by default the booking contract's."""
+    contract = schema or REPO / "examples" / "booking-v1.yaml"
     try:
-        proc = subprocess.run([sys.executable, "-c", CHILD, str(REPO / "src"), str(REPO / "examples" / "booking-v1.yaml"),
-                               str(samples)], capture_output=True, timeout=timeout)
+        proc = subprocess.run([sys.executable, "-c", CHILD, str(REPO / "src"), str(contract), str(samples),
+                               "verbose" if verbose else "quiet"], capture_output=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         return None
     return proc.stdout.strip().decode(), proc.returncode
+
+
+def write_schema(path, schema):
+    path.write_bytes(json.dumps(schema).encode())
+    return path
 
 
 def test_a_1_mib_sample_with_80000_unknown_fields(tmp_path):
@@ -311,3 +356,81 @@ def test_a_symlinked_directory_inside_is_not_followed(schema, tmp_path):
     shutil.copy(SAMPLES / "created.json", samples / "created.json")
     os.symlink(tmp_path / "real", samples / "linked.yaml")
     assert rows(payloads.check_samples(schema, samples)) == [["linked.yaml", "", "sample_unreadable", "symlink"]]
+
+
+def test_40000_wrongly_typed_extra_fields_under_an_additional_properties_schema(tmp_path, schema):
+    """One error per key: paths must not cost O(width) each (with_ordinals memoises ordinals per object)."""
+    open_schema = copy.deepcopy(schema)
+    open_schema["additionalProperties"] = {"type": "integer"}
+    samples = tmp_path / "samples"
+    samples.mkdir()
+    base = json.loads((SAMPLES / "created.json").read_bytes())
+    base.update({f"k{index:05d}": "x" for index in range(40_000)})
+    (samples / "wide.json").write_bytes(json.dumps(base, separators=(",", ":")).encode())
+    assert run_child(samples, timeout=20, schema=write_schema(tmp_path / "schema.json", open_schema)) == (
+        "1 40000", 0)  # about 1 s; a per-error O(width) ordinal lookup takes minutes
+
+
+def test_20000_missing_required_fields(tmp_path):
+    """jsonschema yields one `required` error per missing name; each must not re-expand the whole list."""
+    names = [f"r{index:05d}" for index in range(20_000)]
+    samples = tmp_path / "samples"
+    samples.mkdir()
+    (samples / "empty.json").write_bytes(b"{}")
+    strict = {"type": "object", "required": names, "properties": {}}
+    assert run_child(samples, timeout=20, schema=write_schema(tmp_path / "schema.json", strict)) == ("1 20000", 0)
+
+
+def test_verbose_rendering_of_huge_values_is_bounded(tmp_path):
+    """A 1 MiB string and a 20-ary nested list four deep, rendered in verbose mode, cost O(MAX_VALUE_CHARS)."""
+    nested = "x"
+    for _ in range(4):
+        nested = [nested] * 20
+    samples = tmp_path / "samples"
+    samples.mkdir()
+    (samples / "big.json").write_bytes(json.dumps({"s": "a" * (1024 * 1024 - 100)}).encode())
+    (samples / "tree.json").write_bytes(json.dumps({"s": nested}).encode())
+    bad = {"type": "object", "properties": {"s": {"type": "integer", "minLength": 1, "maxLength": 3,
+                                                 "minItems": 50}}}
+    assert run_child(samples, timeout=20, schema=write_schema(tmp_path / "schema.json", bad), verbose=True) == (
+        "2 4", 0)
+
+
+@pytest.mark.parametrize("value", [
+    "a" * 200, "a" * 117, "a" * 118, "a" * 121, chr(0x2028) * 50, "x" * 115 + chr(0x1F600),
+    ["a" * 30] * 10, {"k" * 50: ["v" * 50, {"n": 1}]}, [[[["deep"] * 5] * 5] * 5] * 5,
+    {"a": None, "b": True, "c": Decimal("1.5"), "d": 7}, list(range(30)), {f"k{i}": i for i in range(30)},
+], ids=lambda v: type(v).__name__ + str(len(str(v))))
+def test_budgeted_rendering_equals_full_rendering_then_cut(value):
+    """render_value stops early, but its output is exactly the full rendering cut at MAX_VALUE_CHARS."""
+    full = reference_render(value)
+    expected = full if len(full) <= payloads.MAX_VALUE_CHARS else full[:payloads.MAX_VALUE_CHARS - 3] + "..."
+    assert payloads.render_value(value) == expected
+
+
+def reference_render(value):
+    """The rendering rules written out plainly, with no budget (an independent oracle)."""
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, Decimal)):
+        return str(value)
+    if isinstance(value, str):
+        return '"' + "".join(c if 0x20 <= ord(c) <= 0x7E and c not in '\\"' else
+                             ("\\" + c if c in '\\"' else (f"\\u{ord(c):04x}" if ord(c) <= 0xFFFF else f"\\U{ord(c):08x}"))
+                             for c in value) + '"'
+    if isinstance(value, list):
+        return "[" + ", ".join(reference_render(v) for v in value[:20]) + (", ..." if len(value) > 20 else "") + "]"
+    items = list(value.items())
+    return "{" + ", ".join(reference_render(k) + ": " + reference_render(v) for k, v in items[:20]) + (
+        ", ..." if len(items) > 20 else "") + "}"
+
+
+def test_rendering_escapes_at_most_the_budget(monkeypatch):
+    """A huge string is escaped only up to the budget, whatever the value's size."""
+    seen = []
+    real = payloads.escape
+    monkeypatch.setattr(payloads, "escape", lambda text: seen.append(len(text)) or real(text))
+    assert payloads.render_value("a" * 1_000_000) == '"' + "a" * (payloads.MAX_VALUE_CHARS - 4) + "..."
+    assert sum(seen) <= payloads.MAX_VALUE_CHARS + 1
