@@ -16,14 +16,14 @@ control values-not-redacted src/data_contracts/payloads.py \
   'assert CANARY not in shown'
 
 control values-not-escaped src/data_contracts/payloads.py \
-  "        return '\"' + escape(value) + '\"'" \
-  "        return '\"' + value + '\"'" \
+  "        emit('\"' + escape(value[:MAX_VALUE_CHARS + 1]))  # each character renders to at least one" \
+  "        emit('\"' + value[:MAX_VALUE_CHARS + 1])  # each character renders to at least one" \
   "$T::test_verbose_values_are_escaped_and_truncated" \
   'assert found["/event_id"].value == '"'"'"a\\u2028b\\u001bc"'"'"
 
 control sample-ids-not-escaped src/data_contracts/payloads.py \
-  '                found.append(("/".join(escape(part) for part in parts + [entry.name]), entry.path))' \
-  '                found.append(("/".join(parts + [entry.name]), entry.path))' \
+  '                    sample = prefix + escape(entry.name)' \
+  '                    sample = prefix + entry.name' \
   "$T::test_sample_ids_are_escaped" \
   'assert [f.sample for f in result.findings] == ["bad\\u001bname\\u2028.json"]'
 
@@ -40,8 +40,8 @@ control additional-at-parent src/data_contracts/payloads.py \
   'assert rows(result) == EXPECTED["findings"]'
 
 control non-sample-files-skipped src/data_contracts/payloads.py \
-  '            findings.append(SampleFinding(sample, "", "sample_not_json_or_yaml", ""))' \
-  '            pass' \
+  '            return [SampleFinding(sample, "", "sample_not_json_or_yaml", "")]' \
+  '            return []' \
   "$T::test_the_sample_matrix_gives_exactly_its_findings" \
   'assert rows(result) == EXPECTED["findings"]'
 
