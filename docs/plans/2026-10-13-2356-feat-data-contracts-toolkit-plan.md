@@ -336,6 +336,7 @@ M3 decisions (implementer, autonomous, 2026-10-14):
   - **The directory walk is bounded.** It counts directories too (at most 2 × `MAX_SAMPLES` entries) and lists lazily. An unlistable entry is `samples_unreadable`.
   - **Patterns must compile.** A new envelope finding, `invalid_pattern`, reports a `pattern` or `patternProperties` key that does not compile in Python's `re`, so validation can never crash on one.
   - **Tests and controls.** DoS tests (each in a child with a timeout) cover the two quadratic cases and huge verbose values. There is a control for each fix. `make m1-controls` was repaired: it still named the moved expectation file.
+  - **No stale control targets.** `tests/infra/test_control_targets.sh` (in `test-host`) parses every controls script with bash and fails unless each control's target text occurs exactly once in its file. Two M3 controls and the moved M1 file were stale before it existed.
 
 ### High-Level Technical Design
 

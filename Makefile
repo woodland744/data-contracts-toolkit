@@ -54,6 +54,7 @@ test-host:
 	bash tests/infra/test_scratch.sh
 	bash tests/infra/test_run_project.sh
 	bash tests/infra/test_oracle_isolation.sh
+	bash tests/infra/test_control_targets.sh
 
 # The oracle container (KTD8): its isolation check (M0); the differential check arrives in U9.
 oracle-check:
