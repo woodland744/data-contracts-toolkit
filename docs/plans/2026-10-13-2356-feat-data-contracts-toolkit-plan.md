@@ -353,6 +353,38 @@ KTD31 round (2026-10-14):
   - So `1.0` does not match `const: 1`, consistent with `type: integer` (KTD28, KTD30).
   - For M4, this means compatibility types every value by its Python type: `int` is integer, `Decimal` is number. An untyped enum's members carry their own types, and no integral decimal is ever treated as an integer.
 
+M4 decisions (implementer, autonomous, 2026-10-14):
+
+- KTD35. **Model and evaluator details (U6, U7, U8; refines KTD4-KTD7).**
+  - **Kinds.** Values are typed by kind: `null`, `boolean`, `int`, `decimal` and `string`, plus opaque `object` and `array`. `number` is `int` and `decimal` (KTD34). An untyped, unconstrained property admits every kind.
+  - **What the model keeps.**
+    - The model inlines `#/$defs` references.
+    - `const` becomes a one-member enum, and enum members outside a `type` are dropped.
+    - The review keywords are kept: `pattern`, `format`, `deprecated` and `x-*`.
+    - These become markers: unsupported keywords, keywords outside their places, a non-scalar `type` or enum member, and `$ref` with non-annotation siblings.
+    - A broken or chained reference, and a rejected or unknown keyword, raise `ModelError` (defence in depth; the envelope checks report them first).
+  - **Keys and domains.**
+    - The keys are every property either side declares or requires, plus `*` (path `/*`) for every undeclared name.
+    - Each domain is a set per kind: enum members, an integer interval, a decimal interval, a string length interval (with the unchanged pattern), or opaque. Integer bounds are normalised: `exclusiveMinimum` 0 is `minimum` 1, and a decimal bound is rounded inward.
+  - **Short-circuits to review.**
+    - Markers at the root make the whole comparison review: `patternProperties` and similar constrain every key.
+    - Markers at a key make that key review (`unsupported`, rule: the schema pointer).
+    - A key declared on both sides is review on a change of declared type (R12; a nullability-only change is structural), pattern, format, extensions or `deprecated`.
+    - Tightened length bounds under a pattern are review (`pattern_bounds_changed`); relaxed ones stay compatible.
+    - A required old key with an empty domain gives `contradictory_old` for the whole comparison, with no per-key findings.
+  - **Incompatible codes.** The codes are `required_added`, `field_removed`, `open_value_excluded`, `unknown_field_excluded`, `kind_removed`, `enum_contracted` and `bound_tightened`. The reason depends on where the key is declared.
+  - **Witnesses.**
+    - The witness value is searched in kind order: int, decimal, string, boolean, null, object, array. So AE1's witness is numeric.
+    - Within a kind, the old boundary value comes first. When the old side is unbounded, the value is one past the new bound.
+    - Decimal witnesses keep a fraction (`2.0`) so they stay decimals when written out.
+    - Each required key gets a value: the first sample whose value lies in the old domain, otherwise a minimal value. A patterned key with no sample gives `witness_unavailable`, and the decision stays `incompatible`.
+    - Every witness is checked with the strict validator under old (valid) and new (invalid). A failure is `witness_inconsistent`, which makes the decision `error`.
+  - **The decision** is `worst()` over error > incompatible > review_required > compatible, mapped to exit codes 3, 1, 2 and 0 (R14).
+  - **Metadata (`policies.py`).**
+    - Semantics changes are review: key roles, money units and timestamp meaning, added, removed or changed. A name change is review too.
+    - Classification, retention, indicator and owner changes are metadata findings and never change the decision.
+    - `compatibility.compare(old, new)` keeps the structural result and the metadata findings apart, and combines their decisions.
+
 ### High-Level Technical Design
 
 ```mermaid
