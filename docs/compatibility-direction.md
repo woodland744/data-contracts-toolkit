@@ -20,6 +20,23 @@ If the old contract's domain for some required key is empty, `L(old)` is empty. 
 
 The final decision is the worst of the structural result and the metadata findings, in the order `error` > `incompatible` > `review_required` > `compatible` (KTD6). A known break blocks even when other keys need review.
 
+## Findings
+
+Each finding names the payload key it concerns: `/name` for a declared field, `/*` for every undeclared field, and `""` for the whole object. Each also carries a stable code (the table in `docs/format.md`). An incompatible finding carries a witness payload. Values are typed by their written form (KTD34): `1.0` is a decimal, not the integer `1`, and decimal witnesses are written with their fraction.
+
+- **Incompatible** (exit 1). The codes are `required_added`, `field_removed`, `open_value_excluded`, `unknown_field_excluded`, `kind_removed`, `enum_contracted` and `bound_tightened`.
+- **Review** (exit 2).
+  - These codes are review: `unsupported` (the rule names the construct's schema pointer), `type_changed`, `pattern_changed`, `format_changed`, `extension_changed` and `deprecated_changed`.
+  - So is `pattern_bounds_changed`: tighter length bounds under an unchanged pattern.
+  - So is `contradictory_old`. It replaces every per-key finding.
+  - An unsupported construct at the root, such as `patternProperties`, makes the whole comparison review.
+- **Error** (exit 3). `witness_inconsistent`: a constructed witness failed its own check, and nothing is reported as a witness.
+- **Info.** `witness_unavailable`: no whole old-valid payload could be built, for example a required patterned field with no sample. The decision stays incompatible.
+
+**Metadata.** Envelope comparisons add metadata findings, kept apart from the structural result. Semantics and name changes are review. Classification, retention, indicator and owner changes are reported only.
+
+**The oracle.** The evaluator's decisions over the hand-written matrix (`tests/compatibility-matrix/`) are checked by an independent oracle in an isolated container (`oracle/README.md`).
+
 ## Change categories (requirement doc table)
 
 | Change, all else equal | Decision | Why |

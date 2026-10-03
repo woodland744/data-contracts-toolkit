@@ -385,6 +385,26 @@ M4 decisions (implementer, autonomous, 2026-10-14):
     - Classification, retention, indicator and owner changes are metadata findings and never change the decision.
     - `compatibility.compare(old, new)` keeps the structural result and the metadata findings apart, and combines their decisions.
 
+- KTD36. **The matrix and the oracle (U9; refines KTD8, meets the U9 exit criterion).**
+  - **The matrix.** `tests/compatibility-matrix/matrix.json` holds 53 hand-written rows, schema-level and envelope-level.
+    - They cover every row of the requirement doc's change table plus the Risks edges: type, nullability, pattern/format/extension, contradictory domains, the unknown-field policy and witness construction.
+    - Overall they hold accepted, rejected and review cases.
+    - `tests/compatibility/test_matrix.py` checks the evaluator against each row (decision, the set of (path, code), metadata, the witness key) and checks every witness independently. Every row is a valid contract pair.
+    - `scripts/matrix_report.py` publishes counts by category, expected against observed.
+  - **The evaluator's record.** `scripts/evaluate_matrix.py` (`make matrix`) writes what the evaluator decided to `tests/compatibility-matrix/evaluated.json`, through the canonical writer (`jsonout.py`; decimals keep their fraction). A drift test compares it byte for byte. The oracle reads this file, never the evaluator's code.
+  - **The differential (`oracle/differential.py`).** It uses the standard library and jsonschema only, with its own strict `enum`/`const` (KTD34).
+    - Payloads come from a pool drawn from both schemas: members, values at and around every bound and length, a few of each kind, and the samples. They are formed by one-key variations of a valid base, and by 25 seeded random payloads per seed for seeds 1-20.
+    - Any old-valid payload the new schema rejects is a counterexample, reported as `row: counterexample at /key`. This applies to a row the evaluator, or the matrix, calls compatible.
+    - Every recorded witness must be valid under old and invalid under new.
+    - The three planted evaluator errors are made in a scratch clone. `evaluated.json` is regenerated there and the clone's oracle is run, through `clone_control` in `scripts/controls.sh`. The oracle reports each one at its key: enum contraction treated as compatible (h1, `/c`), a missing integer bound check (j1, `/n`) and `additionalProperties: true` ignored (b1, `/note`).
+  - **The walk by content (`oracle/check.py`).**
+    - The oracle image build writes `/opt/oracle-image.json`: every file's SHA-256, size, mode and owner, and every symlink's target.
+    - Outside `/oracle`, each file must match its entry. A root-only file the runtime user cannot read is compared by size, mode and owner. Only Docker's own run-time files are exempt: `/etc/hosts`, `/etc/hostname`, `/etc/resolv.conf`, `/etc/mtab`, `/.dockerenv` and `docker-init`.
+    - Under `/oracle` only `bin/{check.py,differential.py,README.md}` and `matrix/{matrix.json,evaluated.json}` may exist, each matrix document with its version field. The matrix README moved to `oracle/README.md`.
+    - The M0 name checks remain as a second layer.
+    - `tests/infra/test_oracle_isolation.sh` shows each case failing. A `src/` module renamed inside `/oracle` fails as `unexpected_in_oracle`. Renamed outside, it fails as `not_in_image`, and only the walk sees it. Put in place of an image file, it fails as `changed`.
+    - Three controls weaken the walk, and each makes its case fail.
+
 ### High-Level Technical Design
 
 ```mermaid

@@ -9,7 +9,8 @@ repo=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$repo"
 bad=0
 checked=0
-for script in scripts/m0_controls.sh scripts/m1_controls.sh scripts/m2_controls.sh scripts/m3_controls.sh; do
+for script in scripts/m0_controls.sh scripts/m1_controls.sh scripts/m2_controls.sh scripts/m3_controls.sh \
+    scripts/m4_controls.sh; do
   control() {
     local text rest count
     text=$(cat "$2"; printf x)
@@ -23,8 +24,10 @@ for script in scripts/m0_controls.sh scripts/m1_controls.sh scripts/m2_controls.
     fi
   }
   host_control() { control "$@"; }
+  clone_control() { control "$@"; }
   # the variables the scripts use in their arguments
   P=tests/parser/test_parser.py E=tests/envelopes/test_envelope.py T=tests/payloads/test_payloads.py facts=facts
+  C=tests/compatibility/test_compatibility.py EVALUATE_THEN_ORACLE=()
   compose_env=()
   body=$(sed -n '/^controls_setup/,$p' "$script" | sed '1d' | grep -v 'failures\|^echo')
   eval "$body"

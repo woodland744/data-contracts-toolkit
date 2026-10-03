@@ -23,10 +23,10 @@ BASE_IMAGE := $(shell sed -n 's/^FROM \(python[^ ]*@sha256:[0-9a-f]\{64\}\) AS b
 UV := uv==0.13.0
 
 .PHONY: help build down facts check-compose test-py test-host oracle-check evidence-header ci ci-steps \
-	lock m0-controls m0-controls-steps m1-controls m1-controls-steps m2-controls m2-controls-steps m3-controls m3-controls-steps doc-tables doc-tables-steps collect collect-steps pytest pytest-steps py py-steps
+	lock m0-controls m0-controls-steps m1-controls m1-controls-steps m2-controls m2-controls-steps m3-controls m3-controls-steps m4-controls m4-controls-steps doc-tables doc-tables-steps matrix matrix-steps collect collect-steps pytest pytest-steps py py-steps
 
 help:
-	@echo "build ci check-compose test-py test-host oracle-check m0-controls m1-controls m2-controls m3-controls doc-tables collect lock down"
+	@echo "build ci check-compose test-py test-host oracle-check m0-controls m1-controls m2-controls m3-controls m4-controls matrix doc-tables collect lock down"
 
 build:
 	$(COMPOSE) --profile '*' build
@@ -105,6 +105,13 @@ py:
 py-steps:
 	$(EXCLUSIVE) py -- $(DEV) python $(ARGS)
 
+# The evaluator's decisions over the hand-written matrix (tests/compatibility-matrix/evaluated.json,
+# drift-tested and read by the isolated oracle), and the matrix report as evidence.
+matrix:
+	$(RUN_PROJECT) matrix matrix-steps
+matrix-steps:
+	$(EXCLUSIVE) matrix -- $(DEV) python scripts/evaluate_matrix.py
+
 # The rendered doc tables (drift-tested): the keyword table of docs/supported-subset.md (subset.py) and the
 # error codes of docs/format.md (parser.py, envelope.py).
 doc-tables:
@@ -129,3 +136,7 @@ m3-controls:
 	$(RUN_PROJECT) m3 m3-controls-steps
 m3-controls-steps:
 	$(EXCLUSIVE) m3-controls -- bash scripts/m3_controls.sh
+m4-controls:
+	$(RUN_PROJECT) m4 m4-controls-steps
+m4-controls-steps:
+	$(EXCLUSIVE) m4-controls -- bash scripts/m4_controls.sh

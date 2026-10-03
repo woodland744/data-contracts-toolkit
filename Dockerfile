@@ -32,5 +32,28 @@ FROM base AS oracle
 COPY requirements-oracle.lock /tmp/requirements-oracle.lock
 RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements-oracle.lock && rm /tmp/requirements-oracle.lock \
  && mkdir /oracle
+# The image's own files by content (KTD36): oracle/check.py allows a file outside /oracle only if its
+# path and SHA-256 (or symlink target) are in this manifest, so nothing mounted or added later passes.
+# Size, mode and owner are kept too, for the few root-only files the runtime user cannot read.
+RUN python - <<'EOF'
+import hashlib, json, os
+manifest = {}
+for top, dirs, files in os.walk("/"):
+    if top in ("/proc", "/sys", "/dev") or top.startswith(("/proc/", "/sys/", "/dev/")):
+        dirs[:] = []
+        continue
+    links = [d for d in dirs if os.path.islink(os.path.join(top, d))]
+    dirs[:] = [d for d in dirs if d not in links]
+    for name in files + links:
+        path = os.path.join(top, name)
+        if os.path.islink(path):
+            manifest[path] = ["link:" + os.readlink(path)]
+        elif os.path.isfile(path):
+            info = os.lstat(path)
+            with open(path, "rb") as handle:
+                manifest[path] = [hashlib.sha256(handle.read()).hexdigest(), info.st_size, info.st_mode, info.st_uid]
+with open("/opt/oracle-image.json", "w", encoding="ascii") as out:
+    json.dump(manifest, out, sort_keys=True)
+EOF
 WORKDIR /oracle
 USER ${UID}:${GID}

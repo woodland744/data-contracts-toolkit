@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# M4 mutation controls: each mutation, made in a scratch clone of HEAD, must make its guarding check fail
+# at the assertion under test (scripts/controls.sh): pytest controls for the model, the evaluator and the
+# policies; planted evaluator errors the isolated oracle must report at their key; and weakenings of the
+# oracle's walk by content that tests/infra/test_oracle_isolation.sh must catch. Run it through
+# `make m4-controls`.
+set -euo pipefail
+shopt -s inherit_errexit
+cd "$(dirname "$0")/.."
+# shellcheck source=scripts/controls.sh
+source scripts/controls.sh
+controls_setup m4-controls
+C=tests/compatibility/test_compatibility.py
+EVALUATE_THEN_ORACLE=(bash -c 'docker compose run --rm --no-deps dev python scripts/evaluate_matrix.py > /dev/null && docker compose run --rm --no-deps oracle')
+
+# The model and the evaluator (U6, U7)
+control exclusive-not-normalised src/data_contracts/model.py \
+  '        lows.append(math.floor(spec.bound("exclusiveMinimum")) + 1)' \
+  '        lows.append(math.floor(spec.bound("exclusiveMinimum")))' \
+  "$C::test_relaxed_and_equivalent_bounds_are_compatible[exclusive-to-inclusive]" \
+  'assert compare(with_props(n=old), with_props(n=new)).decision == "compatible"'
+
+control witness-not-self-checked src/data_contracts/compatibility.py \
+  '        if not (self.old_validator.is_valid(payload) and not self.new_validator.is_valid(payload)):' \
+  '        if False:' \
+  "$C::test_a_witness_that_fails_its_self_check_is_an_error" \
+  'assert (result.decision, found(result)) == ("error", [("/c", "witness_inconsistent")])'
+
+control type-change-not-review src/data_contracts/compatibility.py \
+  '    if old.typed is not None and new.typed is not None and old.typed - {"null"} != new.typed - {"null"}:' \
+  '    if False:' \
+  "$C::test_ae5_integer_becoming_number_is_review_required" \
+  'assert (result.decision, found(result)) == ("review_required", [("/amount_minor", "type_changed")])'
+
+control contradictions-ignored src/data_contracts/compatibility.py \
+  '    contradictions = [key for key in sorted(old.required) if not _domain(old, key).parts]' \
+  '    contradictions = []' \
+  "$C::test_a_contradictory_old_schema_is_review_with_no_per_key_findings" \
+  'assert (result.decision, found(result)) == ("review_required", [("/n", "contradictory_old")])'
+
+control root-markers-ignored src/data_contracts/compatibility.py \
+  '    if old.markers or new.markers:' \
+  '    if False:' \
+  "$C::test_root_markers_make_every_key_review" \
+  'assert (result.decision, found(result)) == ("review_required", [("", "unsupported")])'
+
+control pattern-bounds-decided src/data_contracts/compatibility.py \
+  '        if old.pattern is not None:
+            return "review", "pattern_bounds_changed"
+        length =' \
+  '        length =' \
+  "$C::test_review_changes[pattern-with-bounds]" \
+  'assert (result.decision, found(result)) == ("review_required", [("/s", code)])'
+
+control semantics-only-metadata src/data_contracts/policies.py \
+  'SEVERITY = {"semantics_changed": "review_required",' \
+  'SEVERITY = {"semantics_changed": "metadata",' \
+  "tests/policies/test_policies.py::test_ae3_a_money_unit_change_alone_is_review_required_overall" \
+  'assert (result.decision, result.exit_code) == ("review_required", 2)'
+
+control evaluation-not-regenerated tests/compatibility-matrix/evaluated.json \
+  '"b1": {
+   "decision": "incompatible",' \
+  '"b1": {
+   "decision": "compatible",' \
+  "tests/compatibility/test_matrix.py::test_the_committed_evaluation_is_current" \
+  'assert committed == evaluate_matrix.render(MATRIX)'
+
+# Planted evaluator errors (U9): the evaluator in the clone is mutated, evaluated.json is regenerated
+# there, and the isolated oracle (the clone's compose file mounts the clone's matrix) must report each
+# error at its key.
+clone_control planted-enum-contraction-compatible src/data_contracts/compatibility.py \
+  '        return (reason, missing[0]) if missing else None' \
+  '        return None' \
+  'h1: counterexample at /c (evaluator said compatible)' \
+  "${EVALUATE_THEN_ORACLE[@]}"
+
+clone_control planted-bound-check-missing src/data_contracts/compatibility.py \
+  '        return ((new.low is None or (old.low is not None and old.low >= new.low))' \
+  '        return True or ((new.low is None or (old.low is not None and old.low >= new.low))' \
+  'j1: counterexample at /n (evaluator said compatible)' \
+  "${EVALUATE_THEN_ORACLE[@]}"
+
+clone_control planted-additional-true-ignored src/data_contracts/model.py \
+  '    additional = schema.get("additionalProperties", True)' \
+  '    additional = schema.get("additionalProperties", True) if schema.get("additionalProperties", True) is not True else False' \
+  'b1: counterexample at /note (evaluator said compatible)' \
+  "${EVALUATE_THEN_ORACLE[@]}"
+
+# The oracle's walk by content (KTD36): each weakening must fail its case in test_oracle_isolation.sh
+clone_control walk-ignores-unknown-files oracle/check.py \
+  '            problems.append(f"not_in_image {path}")' \
+  '            pass' \
+  'FAIL: a src/ module renamed outside /oracle' \
+  bash tests/infra/test_oracle_isolation.sh
+
+clone_control walk-ignores-changed-content oracle/check.py \
+  '        elif not matches(path, expected):' \
+  '        elif False:' \
+  'FAIL: an image file replaced by a src/ module' \
+  bash tests/infra/test_oracle_isolation.sh
+
+clone_control walk-allows-anything-in-oracle oracle/check.py \
+  '    return [f"unexpected_in_oracle {path}"]
+
+
+def names():' \
+  '    return []
+
+
+def names():' \
+  'FAIL: a src/ module renamed inside /oracle' \
+  bash tests/infra/test_oracle_isolation.sh
+
+[ "$failures" -eq 0 ] || { echo "m4_controls: $failures control(s) did not fail as required" >&2; exit 1; }
+echo "m4_controls: passed (every mutation failed its guarding check at the assertion under test)"

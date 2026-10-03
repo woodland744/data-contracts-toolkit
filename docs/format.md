@@ -204,8 +204,31 @@ There is at most one finding per pointer, and the more specific rule wins. The m
 | `sample_invalid` | sample finding | 1 | the sample does not satisfy the schema at this path; the rule is the failing keyword |
 | `sample_unreadable` | sample finding | 1 | the sample cannot be read or parsed; the rule is the parser's code |
 | `sample_not_json_or_yaml` | sample finding | 1 | a file in the samples directory does not end in .json, .yaml or .yml |
-| `sample_validation_timeout` | sample finding | 1 | validation did not finish within the per-sample deadline (the rule, in ms); the worker was replaced |
-| `sample_not_checked` | sample finding | 1 | the total deadline (the rule, in ms) ran out before this sample was validated |
-| `sample_validation_aborted` | sample finding | 1 | the validation worker stopped on this sample (the rule names why) |
+| `sample_validation_timeout` | sample finding | 2 | validation did not finish within the per-sample deadline (the rule, in ms); the worker was replaced |
+| `sample_not_checked` | sample finding | 2 | the total deadline (the rule, in ms) ran out before this sample was validated |
+| `sample_validation_aborted` | sample finding | 2 | the validation worker stopped on this sample (the rule names why) |
+| `required_added` | compatibility finding | 1 | the new schema requires a field an old payload may omit |
+| `field_removed` | compatibility finding | 1 | an old payload may hold this field; the new schema no longer accepts it |
+| `open_value_excluded` | compatibility finding | 1 | the old schema accepted any value here (undeclared); the new declaration excludes some |
+| `unknown_field_excluded` | compatibility finding | 1 | the old schema accepted undeclared fields the new one excludes |
+| `kind_removed` | compatibility finding | 1 | a kind of value (null, integer, decimal, string, ...) the old schema accepted is gone |
+| `enum_contracted` | compatibility finding | 1 | an allowed value was removed |
+| `bound_tightened` | compatibility finding | 1 | a numeric or length bound excludes an old valid value |
+| `unsupported` | compatibility finding | 2 | a construct outside the supported subset (the rule names its schema pointer) |
+| `type_changed` | compatibility finding | 2 | the declared type changed; a type change needs review, even when wider (R12) |
+| `pattern_changed` | compatibility finding | 2 | the pattern changed; patterns are compared as text, not reasoned about |
+| `format_changed` | compatibility finding | 2 | the format changed |
+| `extension_changed` | compatibility finding | 2 | an x-* extension changed (the rule names it) |
+| `deprecated_changed` | compatibility finding | 2 | the deprecated flag changed |
+| `pattern_bounds_changed` | compatibility finding | 2 | length bounds tightened under a pattern; the effect cannot be decided |
+| `contradictory_old` | compatibility finding | 2 | no value satisfies this required field in the old schema, so no old payload exists |
+| `witness_unavailable` | compatibility finding | - | no full old-valid payload could be built (for example a required patterned field without a sample); the decision stands |
+| `witness_inconsistent` | compatibility finding | 3 | a constructed witness failed its own check; nothing is reported as a witness |
+| `semantics_changed` | metadata finding | 2 | a semantic declaration (key role, money unit or timestamp meaning) was added, removed or changed; it needs review even when the structure is compatible |
+| `name_changed` | metadata finding | 2 | the contract's name changed: the two files describe different contracts |
+| `classification_changed` | metadata finding | - | a declared classification was added, removed or changed (metadata only) |
+| `retention_changed` | metadata finding | - | the declared retention changed (metadata only) |
+| `indicators_changed` | metadata finding | - | the declared quality indicators changed (metadata only) |
+| `owner_changed` | metadata finding | - | the owning team changed (metadata only) |
 
 <!-- error-codes:end -->

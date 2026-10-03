@@ -15,5 +15,5 @@ def test_the_format_doc_lists_every_code_from_the_code():
 
 
 def test_no_code_is_defined_twice():
-    names = [code for _, _, rules in codes.CODE_KINDS for code in rules]
+    names = [code for _, rules, _ in codes.CODE_KINDS for code in rules]
     assert len(names) == len(set(names))

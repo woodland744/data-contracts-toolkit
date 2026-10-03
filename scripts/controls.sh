@@ -83,3 +83,19 @@ host_control() {
   fi
   verdict "$name" "$hit" "$expected" "$status" "$out/$name.txt"
 }
+
+# clone_control NAME FILE OLD NEW EXPECTED_TEXT CMD...: CMD runs inside the mutated clone (with its own
+# compose file, so its oracle/ and matrix are the ones mounted) and must exit nonzero with EXPECTED_TEXT
+clone_control() {
+  local name=$1 file=$2 old=$3 new=$4 expected=$5 status hit=no
+  shift 5
+  mutate "$file" "$old" "$new"
+  set +e
+  (cd "$scratch/repo" && "$@") > "$out/$name.txt" 2>&1
+  status=$?
+  set -e
+  if [ "$status" -ne 0 ] && grep -qF -- "$expected" "$out/$name.txt"; then
+    hit=yes
+  fi
+  verdict "$name" "$hit" "$expected" "$status" "$out/$name.txt"
+}
