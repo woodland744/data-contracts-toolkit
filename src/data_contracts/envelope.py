@@ -31,7 +31,10 @@ FINDING_EXIT_CODE = 1
 
 REQUIRED_KEYS = ("format_version", "name", "version", "owner", "schema", "classifications", "retention", "quality")
 ENVELOPE_KEYS = REQUIRED_KEYS + ("semantics",)
-POLICY_KEYS = ("policy_version", "classifications", "retention_days", "limits")
+POLICY_KEYS = ("policy_version", "classifications", "retention_days", "limits", "validation")
+# validation key -> (lowest, highest) allowed (KTD33)
+VALIDATION_BOUNDS = {"sample_deadline_ms": (10, 60_000), "total_deadline_ms": (1_000, 3_600_000),
+                     "worker_memory_mib": (128, 4096)}
 KEY_ROLES = ("event_identity", "entity_identity", "entity_revision")
 MONEY_UNITS = ("minor", "major")
 MAX_VERSION = 2**31 - 1
@@ -81,6 +84,7 @@ CONFIG_RULES = {
     "samples_unreadable": "a directory below the samples path cannot be listed",
     "no_samples": "the samples directory holds no files",
     "too_many_samples": "the samples directory holds more entries than the limit (docs/format.md)",
+    "validation_worker_failed": "the sample validation worker could not start",
 }
 
 @dataclass(frozen=True, order=True)
@@ -103,12 +107,21 @@ class ConfigError(Exception):
 
 
 @dataclass(frozen=True)
+class Validation:
+    """How sample validation is bounded (KTD33): per-sample and total deadlines, the worker's memory."""
+    sample_deadline_ms: int = 2000
+    total_deadline_ms: int = 600_000
+    worker_memory_mib: int = 512
+
+
+@dataclass(frozen=True)
 class Policy:
     version: int
     classifications: tuple
     retention_min: int
     retention_max: int
     limits: Limits
+    validation: Validation = Validation()
 
 
 DEFAULT_POLICY = Policy(version=1, classifications=("public", "internal", "personal"), retention_min=1,
@@ -177,8 +190,18 @@ def policy_from_value(value):
     max_bytes, max_depth = _int_pair(value["limits"], ("max_bytes", "max_depth"), "limits", 64 * 1024 * 1024, bad)
     if max_depth > 256:
         bad("limits", "max_depth")
+    bounds = value["validation"]
+    if not isinstance(bounds, dict):
+        bad("validation")
+    _exact_keys(bounds, tuple(VALIDATION_BOUNDS), ("validation",), bad)
+    for name, (lowest, highest) in VALIDATION_BOUNDS.items():
+        if not is_int(bounds[name]) or not lowest <= bounds[name] <= highest:
+            bad("validation", name)
+    if bounds["sample_deadline_ms"] > bounds["total_deadline_ms"]:
+        bad("validation")
     return Policy(version=1, classifications=tuple(vocabulary), retention_min=low, retention_max=high,
-                  limits=Limits(max_bytes=max_bytes, max_depth=max_depth))
+                  limits=Limits(max_bytes=max_bytes, max_depth=max_depth),
+                  validation=Validation(**{name: bounds[name] for name in VALIDATION_BOUNDS}))
 
 
 def _int_pair(value, names, key, high, bad):

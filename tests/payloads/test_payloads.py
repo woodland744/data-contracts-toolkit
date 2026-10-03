@@ -20,7 +20,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "src"))
-from data_contracts import parser, payloads  # noqa: E402
+from data_contracts import envelope, parser, payloads  # noqa: E402
 from data_contracts.envelope import ConfigError  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -229,11 +229,25 @@ def test_missing_fields_that_are_not_field_names_stay_distinct(schema):
     assert [(f.path, f.rule) for f in found] == [("/<?14>", "required"), ("/<?15>", "required")]
 
 
-def test_integral_decimals_match_enum_and_const_members(schema):
-    """jsonschema compares Decimal("1.0") == 1 for enum and const; only `type: integer` refuses it (KTD30)."""
+@pytest.mark.parametrize(("members", "value", "matches"), [
+    ([1, 2], 1, True), ([1, 2], Decimal("1.0"), False), ([1, 2], Decimal("1"), False), ([1, 2], True, False),
+    ([Decimal("1.5")], Decimal("1.50"), True), ([Decimal("1.5")], Decimal("1.5"), True), ([Decimal("1.0")], 1, False),
+    ([[1, "a"]], [1, "a"], True), ([[1, "a"]], [Decimal("1.0"), "a"], False),
+    ([{"n": 1}], {"n": 1}, True), ([{"n": 1}], {"n": Decimal("1")}, False), ([None, False], 0, False),
+], ids=["int", "decimal-point", "decimal-plain", "bool", "decimal-equal-scale", "decimal-same", "int-vs-decimal-member",
+        "list", "list-decimal", "object", "object-decimal", "null-false-vs-zero"])
+def test_enum_and_const_are_typed_by_written_form(members, value, matches):
+    """KTD34: a Decimal never equals an int member (1.0 is not 1), as `type: integer` already refuses it."""
+    for schema in ({"enum": members}, {"const": members[0]}) if len(members) == 1 else ({"enum": members},):
+        found = payloads.check_payload(payloads.validator_for(schema), value, "s.json")
+        assert (found == []) == matches, schema
+
+
+def test_the_streaming_const_refuses_an_integral_decimal(schema):
     payload = parser.load(SAMPLES / "created.json")[0]
     payload["schema_version"] = Decimal("1.0")
-    assert payloads.check_payload(payloads.validator_for(schema), payload, "s.json") == []
+    assert [(f.path, f.rule) for f in payloads.check_payload(payloads.validator_for(schema), payload, "s.json")] == [
+        ("/schema_version", "const")]
 
 
 def test_unknown_keys_that_are_not_field_names_are_shown_by_position(schema):
@@ -434,3 +448,102 @@ def test_rendering_escapes_at_most_the_budget(monkeypatch):
     monkeypatch.setattr(payloads, "escape", lambda text: seen.append(len(text)) or real(text))
     assert payloads.render_value("a" * 1_000_000) == '"' + "a" * (payloads.MAX_VALUE_CHARS - 4) + "..."
     assert sum(seen) <= payloads.MAX_VALUE_CHARS + 1
+
+
+# --- bounded validation (KTD33): a deadline per sample and a total one, in a worker process ---
+
+DEADLINE_CHILD = (
+    "import json, sys, time; sys.path.insert(0, sys.argv[1])\n"
+    "from data_contracts import envelope, payloads\n"
+    "schema = json.loads(open(sys.argv[2], 'rb').read())\n"
+    "bounds = envelope.Validation(sample_deadline_ms=int(sys.argv[4]), total_deadline_ms=int(sys.argv[5]))\n"
+    "policy = envelope.Policy(1, ('public',), 1, 10, payloads.parser.DEFAULT_LIMITS, bounds)\n"
+    "started = time.monotonic()\n"
+    "result = payloads.check_samples(schema, sys.argv[3], policy)\n"
+    "print(json.dumps({'rows': [[f.sample, f.path, f.code, f.rule] for f in result.findings],\n"
+    "                  'decision': result.decision, 'exit': result.exit_code, 'seconds': time.monotonic() - started,\n"
+    "                  'deadlines': [result.sample_deadline_ms, result.total_deadline_ms]}))")
+
+REDOS = {"type": "object", "properties": {"s": {"type": "string", "pattern": "^(a+)+$"}}}
+
+
+def run_deadline_child(tmp_path, samples, schema, sample_ms, total_ms, timeout):
+    """The check in a child with an outer timeout: the parsed report, or None if the child did not finish."""
+    schema_path = write_schema(tmp_path / "deadline-schema.json", schema)
+    try:
+        proc = subprocess.run([sys.executable, "-c", DEADLINE_CHILD, str(REPO / "src"), str(schema_path), str(samples),
+                               str(sample_ms), str(total_ms)], capture_output=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return None
+    return json.loads(proc.stdout) if proc.returncode == 0 else {"stderr": proc.stderr.decode()[-2000:]}
+
+
+def slow_samples(directory, names):
+    directory.mkdir()
+    for name in names:
+        (directory / name).write_bytes(json.dumps({"s": "a" * 40 + "!"}).encode())
+    return directory
+
+
+def test_a_catastrophic_pattern_times_out_within_the_deadline(tmp_path):
+    """`^(a+)+$` on 40 a's and a `!` backtracks for hours; the worker is killed at the deadline and a fresh
+    one validates the remaining samples. Timeouts alone give review_required (exit 2)."""
+    samples = slow_samples(tmp_path / "samples", ["a-slow.json"])
+    (samples / "b-fast.json").write_bytes(b'{"s": "aaa"}')
+    (samples / "c-fast.json").write_bytes(b'{"s": "aaaa"}')
+    report = run_deadline_child(tmp_path, samples, REDOS, sample_ms=500, total_ms=60_000, timeout=60)
+    assert report is not None and report.get("rows") == [["a-slow.json", "", "sample_validation_timeout", "500"]], report
+    assert (report["decision"], report["exit"], report["deadlines"]) == ("review_required", 2, [500, 60000])
+    assert report["seconds"] < 10
+
+
+def test_an_invalid_sample_outranks_a_timeout(tmp_path):
+    samples = slow_samples(tmp_path / "samples", ["a-slow.json"])
+    (samples / "b-wrong.json").write_bytes(b'{"s": 1}')
+    report = run_deadline_child(tmp_path, samples, REDOS, sample_ms=500, total_ms=60_000, timeout=60)
+    assert report is not None and report.get("rows") == [
+        ["a-slow.json", "", "sample_validation_timeout", "500"], ["b-wrong.json", "/s", "sample_invalid", "type"]], report
+    assert (report["decision"], report["exit"]) == ("invalid", 1)
+
+
+def test_the_total_deadline_stops_the_run(tmp_path):
+    """Total 1000 ms, 600 ms per sample: the first slow sample times out, the second is cut by the total
+    deadline, the rest are not checked; every one is reported, none as valid."""
+    samples = slow_samples(tmp_path / "samples", ["a.json", "b.json", "c.json"])
+    (samples / "d-fast.json").write_bytes(b'{"s": "aaa"}')
+    report = run_deadline_child(tmp_path, samples, REDOS, sample_ms=600, total_ms=1000, timeout=60)
+    assert report is not None and report.get("rows") == [
+        ["a.json", "", "sample_validation_timeout", "600"], ["b.json", "", "sample_not_checked", "1000"],
+        ["c.json", "", "sample_not_checked", "1000"], ["d-fast.json", "", "sample_not_checked", "1000"]], report
+    assert (report["decision"], report["exit"]) == ("review_required", 2)
+
+
+def test_a_worker_that_fails_on_a_sample_is_reported_and_replaced(schema, tmp_path):
+    """A schema that recurses without end (the envelope checks refuse it; this calls the worker directly)."""
+    looping = {"$defs": {"loop": {"not": {"$ref": "#/$defs/loop"}}}, "properties": {"s": {"$ref": "#/$defs/loop"}}}
+    samples = tmp_path / "samples"
+    samples.mkdir()
+    (samples / "a.json").write_bytes(b'{"s": 1}')
+    (samples / "b.json").write_bytes(b'{"t": 1}')
+    result = payloads.check_samples(looping, samples)
+    assert rows(result) == [["a.json", "", "sample_validation_aborted", "RecursionError"]]
+    assert (result.decision, result.exit_code) == ("review_required", 2)
+
+
+def test_fast_samples_are_unaffected_and_the_result_records_its_deadlines(schema):
+    result = payloads.check_samples(schema, SAMPLES)
+    assert rows(result) == EXPECTED["findings"]
+    assert (result.sample_deadline_ms, result.total_deadline_ms) == (2000, 600000)
+    assert result.notice == payloads.TIMING_NOTICE and "never as valid" in result.notice
+
+
+def test_the_worker_sends_back_only_the_sample_and_its_outcome(tmp_path, schema):
+    """The protocol through a real worker: a request in, (sample ID, rows of strings and None) out."""
+    shutil.copy(SAMPLES / "wrong-type.json", tmp_path / "w.json")
+    worker = payloads._Worker(schema, envelope.DEFAULT_POLICY, False)
+    try:
+        answer = worker.check("w.json", str(tmp_path / "w.json"), True, 10)
+    finally:
+        worker.close()
+    assert answer == [("/amount_minor", "sample_invalid", "type", None)]
+    assert all(isinstance(item, (str, type(None))) for row in answer for item in row)

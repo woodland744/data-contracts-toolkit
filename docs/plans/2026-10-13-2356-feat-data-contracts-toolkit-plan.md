@@ -338,6 +338,21 @@ M3 decisions (implementer, autonomous, 2026-10-14):
   - **Tests and controls.** DoS tests (each in a child with a timeout) cover the two quadratic cases and huge verbose values. There is a control for each fix. `make m1-controls` was repaired: it still named the moved expectation file.
   - **No stale control targets.** `tests/infra/test_control_targets.sh` (in `test-host`) parses every controls script with bash and fails unless each control's target text occurs exactly once in its file. Two M3 controls and the moved M1 file were stale before it existed.
 
+KTD31 round (2026-10-14):
+
+- KTD33. **Sample validation is bounded (team lead decision; supersedes KTD31's open question).**
+  - **The worker.** One validation worker is started with `forkserver`, with `data_contracts.payloads` preloaded. It receives the schema once, sets `RLIMIT_AS` to `validation.worker_memory_mib`, and reads, parses and validates each sample. Only `(sample ID, finding rows)` crosses back.
+  - **Per-sample deadline.** The parent waits at most `validation.sample_deadline_ms` per sample (default 2000). On a miss it kills the worker, records `sample_validation_timeout` (rule: the deadline in ms), and starts a fresh worker only when another sample needs it.
+  - **Total deadline.** All samples share `validation.total_deadline_ms` (default 600000), counted from the first worker being ready, so start-up is not charged against a sample. Once it is spent, each remaining sample is `sample_not_checked` (rule: the total deadline in ms). This includes a sample whose wait the total cut short.
+  - **Aborted workers.** A worker that raises `RecursionError` or `MemoryError` gives `sample_validation_aborted`. One that dies gives the same code with rule `worker_exit`.
+  - **Decision.** These three outcomes make the decision `review_required` (exit 2, per R14), never valid. Any invalid, unreadable or non-sample file still makes it `invalid` (exit 1).
+  - **Recorded in the result.** The policy gains a `validation` block with bounds. Both deadlines and a notice that the outcome is deadline- and host-dependent are recorded in each result.
+  - **Not done.** The optional nested-quantifier lint was not added; the deadline makes it unnecessary for safety.
+- KTD34. **`enum` and `const` are typed by written form (team lead P3; implementer's choice of "type strictly").**
+  - Payload validation uses `jsonschema`'s 2020-12 validator, extended with an `enum` and a `const` whose equality (`payloads.same_value`) never equates an int with a Decimal, or a bool with a number. Decimals compare by value, and containers member by member.
+  - So `1.0` does not match `const: 1`, consistent with `type: integer` (KTD28, KTD30).
+  - For M4, this means compatibility types every value by its Python type: `int` is integer, `Decimal` is number. An untyped enum's members carry their own types, and no integral decimal is ever treated as an integer.
+
 ### High-Level Technical Design
 
 ```mermaid

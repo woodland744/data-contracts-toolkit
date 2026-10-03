@@ -5,3 +5,7 @@ classifications: [public, internal, personal]
 retention_days: {min: 1, max: 3650}
 # Input limits for every file the toolkit parses (KTD3); recorded in each result.
 limits: {max_bytes: 1048576, max_depth: 32}
+# Sample validation runs in a worker process (KTD33): each sample must finish within the sample
+# deadline and the whole run within the total one, or it is reported for review; the worker's address
+# space is capped. Both deadlines are recorded in each result.
+validation: {sample_deadline_ms: 2000, total_deadline_ms: 600000, worker_memory_mib: 512}

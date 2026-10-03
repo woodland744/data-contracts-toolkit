@@ -17,7 +17,7 @@ from jsonschema import Draft202012Validator
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "src"))
 from data_contracts import envelope, parser  # noqa: E402
-from data_contracts.envelope import ConfigError, Policy  # noqa: E402
+from data_contracts.envelope import ConfigError, Policy, Validation  # noqa: E402
 from data_contracts.parser import InputError, Limits  # noqa: E402
 
 EXAMPLES = REPO / "examples"
@@ -59,7 +59,8 @@ def test_the_v2_example_is_valid(manifest):
 def test_the_default_policy_is_the_shipped_policy_file():
     assert envelope.load_policy(REPO / "policy" / "default.policy.yaml") == envelope.DEFAULT_POLICY == Policy(
         version=1, classifications=("public", "internal", "personal"), retention_min=1, retention_max=3650,
-        limits=Limits(max_bytes=1048576, max_depth=32))
+        limits=Limits(max_bytes=1048576, max_depth=32),
+        validation=Validation(sample_deadline_ms=2000, total_deadline_ms=600000, worker_memory_mib=512))
 
 
 def drop(*path):
@@ -314,6 +315,13 @@ def test_a_broken_manifest_is_a_configuration_error(value, pointer):
     (lambda p: p["limits"].update(max_bytes=True), "/limits/max_bytes"),
     (lambda p: p.update(extra=1), "/extra"),
     (lambda p: p.pop("limits"), "/limits"),
+    (lambda p: p.pop("validation"), "/validation"),
+    (lambda p: p["validation"].update(sample_deadline_ms=9), "/validation/sample_deadline_ms"),
+    (lambda p: p["validation"].update(sample_deadline_ms=60001), "/validation/sample_deadline_ms"),
+    (lambda p: p["validation"].update(total_deadline_ms=999), "/validation/total_deadline_ms"),
+    (lambda p: p["validation"].update(sample_deadline_ms=5000, total_deadline_ms=4000), "/validation"),
+    (lambda p: p["validation"].update(worker_memory_mib=64), "/validation/worker_memory_mib"),
+    (lambda p: p["validation"].update(threads=2), "/validation/threads"),
 ])
 def test_a_broken_policy_is_a_configuration_error(change, pointer):
     value = parser.load(REPO / "policy" / "default.policy.yaml")[0]

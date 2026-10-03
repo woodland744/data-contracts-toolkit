@@ -79,6 +79,7 @@ How problems are reported:
 | `classifications` | `[public, internal, personal]` | the local classification vocabulary; illustrative and configurable, not a compliance assessment |
 | `retention_days` | `{min: 1, max: 3650}` | the allowed `retention.days` domain |
 | `limits` | `{max_bytes: 1048576, max_depth: 32}` | input caps for every parsed file |
+| `validation` | `{sample_deadline_ms: 2000, total_deadline_ms: 600000, worker_memory_mib: 512}` | bounded sample validation (10 to 60000 ms per sample, 1000 to 3600000 ms in total and at least the per-sample deadline, 128 to 4096 MiB) |
 
 The policy file has exactly these keys, with these bounds:
 - `policy_version` is 1;
@@ -105,9 +106,16 @@ A policy that breaks any of these is a configuration error, `invalid_policy` (ex
 **Numbers.**
 - Numbers are compared exactly: `9007199254740992` fails `maximum: 9007199254740991`.
 - A number written with a fraction or an exponent (`1.0`, `1e3`) is an exact decimal, so it fails `type: integer`. This matches the envelope rules (KTD28, KTD30).
-- `enum` and `const` compare by value, so `1.0` matches a member `1`.
+- `enum` and `const` are typed the same way (KTD34): a decimal never equals an integer member, so `1.0` does not match `1`, and an integer never matches a decimal member. Booleans never equal numbers. Two decimals compare by value, so `1.50` matches `1.5`.
 
 **Redaction (R6).** Values are redacted by default: a finding names the place and the rule only. Field names are part of the path and are not redacted. A name that does not look like a field name is shown as `<?N>`: N is its position in the payload object, or in `required` for a missing field. Verbose mode adds the offending value, rendered as JSON with every character outside printable ASCII escaped, and cut at 120 characters.
+
+**Bounded validation (KTD33).**
+- Samples are validated in one worker process, which gets the schema once. It reads, parses and validates each sample under an address-space cap (`validation.worker_memory_mib`). Only the sample's ID and its outcome come back.
+- Each sample must finish within `validation.sample_deadline_ms` (default 2000). Otherwise the worker is killed, the sample is `sample_validation_timeout` (rule: the deadline in ms), and a fresh worker takes the remaining samples.
+- All samples share `validation.total_deadline_ms` (default 600000), counted from the first worker being ready. Once it is spent, each remaining sample is `sample_not_checked`. A worker that stops on a sample (for example on unbounded recursion) gives `sample_validation_aborted`.
+- These outcomes depend on the deadline and on the host. They are never treated as valid: they make the decision `review_required` (exit 2), unless some sample is invalid (`invalid`, exit 1). The result records both deadlines and says so.
+- This guards against a contract pattern that backtracks catastrophically, such as `^(a+)+$`, on a crafted sample.
 
 **Unsupported constructs (R7).** The result lists the schema pointers that payload validation checks but the compatibility subset does not: unsupported keywords, keywords outside the places their rule allows, and non-scalar property types.
 
@@ -167,6 +175,7 @@ There is at most one finding per pointer, and the more specific rule wins. The m
 | `samples_unreadable` | configuration | 3 | a directory below the samples path cannot be listed |
 | `no_samples` | configuration | 3 | the samples directory holds no files |
 | `too_many_samples` | configuration | 3 | the samples directory holds more entries than the limit (docs/format.md) |
+| `validation_worker_failed` | configuration | 3 | the sample validation worker could not start |
 | `envelope_not_object` | envelope finding | 1 | the envelope must be an object |
 | `unknown_key` | envelope finding | 1 | this key is not part of the envelope format |
 | `missing_element` | envelope finding | 1 | a required element is missing |
@@ -195,5 +204,8 @@ There is at most one finding per pointer, and the more specific rule wins. The m
 | `sample_invalid` | sample finding | 1 | the sample does not satisfy the schema at this path; the rule is the failing keyword |
 | `sample_unreadable` | sample finding | 1 | the sample cannot be read or parsed; the rule is the parser's code |
 | `sample_not_json_or_yaml` | sample finding | 1 | a file in the samples directory does not end in .json, .yaml or .yml |
+| `sample_validation_timeout` | sample finding | 1 | validation did not finish within the per-sample deadline (the rule, in ms); the worker was replaced |
+| `sample_not_checked` | sample finding | 1 | the total deadline (the rule, in ms) ran out before this sample was validated |
+| `sample_validation_aborted` | sample finding | 1 | the validation worker stopped on this sample (the rule names why) |
 
 <!-- error-codes:end -->

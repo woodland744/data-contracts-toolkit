@@ -60,8 +60,8 @@ control symlinked-directories-followed src/data_contracts/payloads.py \
   'assert rows(payloads.check_samples(schema, samples)) == [["linked.yaml", "", "sample_unreadable", "symlink"]]'
 
 control format-asserted src/data_contracts/payloads.py \
-  '    return Draft202012Validator(schema)  # no format checker' \
-  '    return Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)  # no format checker' \
+  '    return StrictValidator(schema)' \
+  '    return StrictValidator(schema, format_checker=StrictValidator.FORMAT_CHECKER)' \
   "$T::test_format_is_not_asserted" \
   'assert payloads.check_payload(payloads.validator_for(formatted), payload, "s.json") == []'
 
@@ -139,6 +139,38 @@ control patterns-not-compiled src/data_contracts/envelope.py \
   '    if False:' \
   "tests/envelopes/test_envelope.py::test_each_case_gives_exactly_its_findings[schema-pattern-does-not-compile]" \
   'assert [(f.code, f.path) for f in result.findings] == expected'
+
+# KTD31 round: bounded validation (KTD33) and strict enum/const (KTD34)
+control deadline-removed src/data_contracts/payloads.py \
+  '            if not self.conn.poll(wait):' \
+  '            if not self.conn.poll(None):' \
+  "$T::test_a_catastrophic_pattern_times_out_within_the_deadline" \
+  'assert report is not None and report.get("rows") == [["a-slow.json", "", "sample_validation_timeout", "500"]], report'
+
+control timeout-counted-as-valid src/data_contracts/payloads.py \
+  '        return "review_required" if codes else "valid"' \
+  '        return "valid"' \
+  "$T::test_a_catastrophic_pattern_times_out_within_the_deadline" \
+  'assert (report["decision"], report["exit"], report["deadlines"]) == ("review_required", 2, [500, 60000])'
+
+control killed-worker-reused src/data_contracts/payloads.py \
+  '                worker.kill()
+                worker = None' \
+  '                worker.kill()' \
+  "$T::test_a_catastrophic_pattern_times_out_within_the_deadline" \
+  'assert report is not None and report.get("rows") == [["a-slow.json", "", "sample_validation_timeout", "500"]], report'
+
+control total-deadline-ignored src/data_contracts/payloads.py \
+  '            wait = min(sample_s, left)' \
+  '            wait = sample_s' \
+  "$T::test_the_total_deadline_stops_the_run" \
+  'assert report is not None and report.get("rows") == ['
+
+control enum-compared-by-value src/data_contracts/payloads.py \
+  '    return StrictValidator(schema)' \
+  '    return Draft202012Validator(schema)' \
+  "$T::test_enum_and_const_are_typed_by_written_form[decimal-point]" \
+  'assert (found == []) == matches, schema'
 
 [ "$failures" -eq 0 ] || { echo "m3_controls: $failures control(s) did not fail as required" >&2; exit 1; }
 echo "m3_controls: passed (every mutation failed its guarding test at the assertion under test)"

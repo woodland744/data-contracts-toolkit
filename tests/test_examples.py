@@ -52,6 +52,7 @@ def test_the_default_policy_is_the_documented_one(policy):
         "classifications": ["public", "internal", "personal"],
         "retention_days": {"min": 1, "max": 3650},
         "limits": {"max_bytes": 1048576, "max_depth": 32},
+        "validation": {"sample_deadline_ms": 2000, "total_deadline_ms": 600000, "worker_memory_mib": 512},
     }
 
 

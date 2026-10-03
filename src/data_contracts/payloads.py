@@ -12,30 +12,49 @@ Each finding is (sample, path, code, rule), sorted in that order:
           are part of the path; a name that does not look like one is shown as <?N> (N its position
           in the payload object, or in `required` for a missing field).
   code    sample_invalid (rule: the validator keyword), sample_unreadable (rule: the parser's
-          code), sample_not_json_or_yaml
+          code), sample_not_json_or_yaml; and, for review, sample_validation_timeout (rule: the
+          deadline in ms), sample_not_checked (rule: the total deadline in ms) and
+          sample_validation_aborted (rule: what stopped the worker)
   value   the offending value, escaped and at most MAX_VALUE_CHARS characters, only in verbose
           mode (R6); None otherwise, and never part of str() unless set
 A number written with a fraction or an exponent is a Decimal and never matches `type: integer`
-(KTD30), as in the envelope checks (KTD28); enum and const still compare it by value.
+(KTD30), as in the envelope checks (KTD28). enum and const are typed the same way (KTD34): a Decimal
+never equals an int member, so `1.0` does not match `1`.
 
-A missing path, a file or symlink in its place, an unlistable directory, an empty directory, or more
-than MAX_SAMPLES files (2 x MAX_SAMPLES entries, directories included) is a ConfigError (exit 3).
-Findings exit 1.
+Validation is bounded (KTD33). One worker process, started with forkserver, receives the schema once
+and validates each sample (reading and parsing it too) under an address-space limit; only the
+sample ID and its outcome come back. The parent waits at most the policy's per-sample deadline, and
+all samples share a total deadline counted from the first worker's start. A sample past its deadline
+is sample_validation_timeout: the worker is killed and a fresh one takes the remaining samples. Once
+the total deadline is spent, every remaining sample is sample_not_checked. These outcomes depend on
+the deadline and the host, so they are never valid: they make the decision review_required.
+
+Decision: invalid (exit 1) if any sample is invalid, unreadable or not a sample; else review_required
+(exit 2) if any was not fully validated; else valid (exit 0). A missing path, a file or symlink in its
+place, an unlistable directory, an empty directory, more than MAX_SAMPLES files (2 x MAX_SAMPLES
+entries, directories included), or a worker that cannot start is a ConfigError (exit 3).
 """
 
 import functools
 import itertools
+import multiprocessing
 import os
 import re
+import resource
 import stat
+import time
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, validators
+from jsonschema.exceptions import ValidationError
 
 from . import parser, subset
-from .envelope import FINDING_EXIT_CODE, ConfigError, subschemas
+from .envelope import DEFAULT_POLICY, FINDING_EXIT_CODE, ConfigError, subschemas
 from .parser import pointer, with_ordinals
+
+REVIEW_EXIT_CODE = 2
+WORKER_START_SECONDS = 60  # a worker that is not ready by then cannot start: a configuration error
 
 MAX_SAMPLES = 10_000
 MAX_VALUE_CHARS = 120
@@ -45,7 +64,14 @@ SAMPLE_RULES = {
     "sample_invalid": "the sample does not satisfy the schema at this path; the rule is the failing keyword",
     "sample_unreadable": "the sample cannot be read or parsed; the rule is the parser's code",
     "sample_not_json_or_yaml": "a file in the samples directory does not end in .json, .yaml or .yml",
+    "sample_validation_timeout": "validation did not finish within the per-sample deadline (the rule, in ms); "
+                                 "the worker was replaced",
+    "sample_not_checked": "the total deadline (the rule, in ms) ran out before this sample was validated",
+    "sample_validation_aborted": "the validation worker stopped on this sample (the rule names why)",
 }
+INVALID_CODES = ("sample_invalid", "sample_unreadable", "sample_not_json_or_yaml")
+TIMING_NOTICE = ("Sample validation is bounded by the recorded deadlines. Whether a sample times out depends on "
+                 "the deadline and the host, so such a sample is reported for review, never as valid.")
 
 
 @dataclass(frozen=True, order=True)
@@ -68,14 +94,20 @@ class SamplesResult:
     samples: tuple
     unsupported: tuple  # schema pointers payload validation checks but compatibility does not (R7)
     verbose: bool = False  # whether values were kept; the result format (M5) reports it
+    sample_deadline_ms: int = DEFAULT_POLICY.validation.sample_deadline_ms
+    total_deadline_ms: int = DEFAULT_POLICY.validation.total_deadline_ms
+    notice: str = TIMING_NOTICE
 
     @property
     def decision(self):
-        return "invalid" if self.findings else "valid"
+        codes = {f.code for f in self.findings}
+        if codes & set(INVALID_CODES):
+            return "invalid"
+        return "review_required" if codes else "valid"
 
     @property
     def exit_code(self):
-        return FINDING_EXIT_CODE if self.findings else 0
+        return {"invalid": FINDING_EXIT_CODE, "review_required": REVIEW_EXIT_CODE, "valid": 0}[self.decision]
 
 
 # --- text that reaches the output ---
@@ -182,17 +214,138 @@ def sample_files(directory):
 
 # --- validation ---
 
+def same_value(a, b):
+    """JSON equality by written type (KTD34): an int and a Decimal are never equal, nor a bool and a
+    number; containers compare member by member."""
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(same_value(x, y) for x, y in zip(a, b))
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(same_value(a[key], b[key]) for key in a)
+    return type(a) is type(b) and a == b
+
+
+def _strict_enum(validator, members, instance, schema):
+    if not any(same_value(instance, member) for member in members):
+        yield ValidationError("the value is not one of the enum members")
+
+
+def _strict_const(validator, const, instance, schema):
+    if not same_value(instance, const):
+        yield ValidationError("the value is not the const")
+
+
+# Draft 2020-12 with enum and const typed by their written form (KTD34); no format checker, so
+# `format` is not asserted.
+StrictValidator = validators.extend(Draft202012Validator, {"enum": _strict_enum, "const": _strict_const})
+
+
 def validator_for(schema):
-    return Draft202012Validator(schema)  # no format checker: `format` is not asserted
+    return StrictValidator(schema)
 
 
-def check_samples(schema, directory, limits=parser.DEFAULT_LIMITS, verbose=False):
-    validator = validator_for(schema)
+def check_samples(schema, directory, policy=DEFAULT_POLICY, verbose=False):
+    files = sample_files(directory)
+    bounds = policy.validation
+    sample_s, total_s = bounds.sample_deadline_ms / 1000, bounds.total_deadline_ms / 1000
     findings, samples = [], []
-    for sample, path, regular in sample_files(directory):  # sorted by ID, so findings stay sorted
-        samples.append(sample)
-        findings += _check_file(validator, sample, path, regular, limits, verbose)
-    return SamplesResult(tuple(findings), tuple(samples), compatibility_gaps(schema), verbose)
+    worker = _Worker(schema, policy, verbose)
+    started = time.monotonic()  # the total deadline counts from the first worker being ready
+    try:
+        for sample, path, regular in files:  # sorted by ID, so findings stay sorted
+            samples.append(sample)
+            left = total_s - (time.monotonic() - started)
+            if left <= 0:
+                findings.append(SampleFinding(sample, "", "sample_not_checked", str(bounds.total_deadline_ms)))
+                continue
+            if worker is None:
+                worker = _Worker(schema, policy, verbose)
+            wait = min(sample_s, left)
+            outcome = worker.check(sample, path, regular, wait)
+            if outcome is None:  # no answer in time: kill, and start a fresh worker for the next sample
+                worker.kill()
+                worker = None
+                if wait < sample_s:
+                    findings.append(SampleFinding(sample, "", "sample_not_checked", str(bounds.total_deadline_ms)))
+                else:
+                    findings.append(SampleFinding(sample, "", "sample_validation_timeout",
+                                                  str(bounds.sample_deadline_ms)))
+                continue
+            findings += [SampleFinding(sample, *row) for row in outcome]
+    finally:
+        if worker is not None:
+            worker.close()
+    return SamplesResult(tuple(findings), tuple(samples), compatibility_gaps(schema), verbose,
+                         bounds.sample_deadline_ms, bounds.total_deadline_ms)
+
+
+# --- the validation worker (KTD33) ---
+
+_CONTEXT = multiprocessing.get_context("forkserver")
+_CONTEXT.set_forkserver_preload(["data_contracts.payloads"])
+
+
+class _Worker:
+    """One validation process. check() returns the sample's finding rows, or None when it did not answer
+    within the wait (the caller then kills it). A worker that dies answers sample_validation_aborted."""
+
+    def __init__(self, schema, policy, verbose):
+        self.conn, child = _CONTEXT.Pipe()
+        self.process = _CONTEXT.Process(target=_serve, args=(child, schema, policy.limits, verbose,
+                                                             policy.validation.worker_memory_mib), daemon=True)
+        self.process.start()
+        child.close()
+        try:
+            ready = self.conn.poll(WORKER_START_SECONDS) and self.conn.recv() == "ready"
+        except (EOFError, OSError):
+            ready = False
+        if not ready:
+            self.kill()
+            raise ConfigError("validation_worker_failed")
+
+    def check(self, sample, path, regular, wait):
+        try:
+            self.conn.send((sample, path, regular))
+            if not self.conn.poll(wait):
+                return None
+            answered, rows = self.conn.recv()
+        except (EOFError, OSError):
+            return [("", "sample_validation_aborted", "worker_exit", None)]
+        if answered != sample:
+            return [("", "sample_validation_aborted", "protocol", None)]
+        return rows
+
+    def kill(self):
+        self.process.kill()
+        self.process.join(5)
+        self.conn.close()
+
+    def close(self):
+        try:
+            self.conn.send(None)
+        except (EOFError, OSError):
+            pass
+        self.process.join(5)
+        if self.process.is_alive():
+            self.process.kill()
+            self.process.join(5)
+        self.conn.close()
+
+
+def _serve(conn, schema, limits, verbose, memory_mib):
+    """The worker: cap the address space, build the validator once, then answer one sample at a time with
+    (sample ID, [(path, code, rule, value)]). Nothing else crosses back."""
+    cap = memory_mib * 1024 * 1024
+    resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
+    validator = validator_for(schema)
+    conn.send("ready")
+    while (request := conn.recv()) is not None:
+        sample, path, regular = request
+        try:
+            rows = [(f.path, f.code, f.rule, f.value)
+                    for f in _check_file(validator, sample, path, regular, limits, verbose)]
+        except (RecursionError, MemoryError) as exc:
+            rows = [("", "sample_validation_aborted", type(exc).__name__, None)]
+        conn.send((sample, rows))
 
 
 def _check_file(validator, sample, path, regular, limits, verbose):
