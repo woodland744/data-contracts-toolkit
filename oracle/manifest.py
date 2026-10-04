@@ -1,5 +1,7 @@
 """The oracle image's own files by content (KTD36): one walk and one record format, used when the image
-is built (`python manifest.py OUT`, as root) and by check.py at run time, so the two cannot disagree.
+is built (`python manifest.py OUT ENV_OUT`, as root) and by check.py at run time, so the two cannot disagree.
+ENV_OUT records the image's own PYTHON* variables (written first, so the manifest covers it): at run time
+any other PYTHON* variable, or another value, is a problem (KTD38).
 
 record(path) is ["link:<target>"] for a symlink, [sha256, size, mode, uid] for a regular file,
 ["dir", mode, uid] for a directory and ["other", mode, uid] for anything else. /proc, /sys and /dev
@@ -64,7 +66,13 @@ def matches(path, expected):
             found[1:] == expected[1:])
 
 
-def build(out):
+def python_environment(environ):
+    return {name: value for name, value in environ.items() if name.upper().startswith("PYTHON")}
+
+
+def build(out, env_out):
+    with open(env_out, "w", encoding="ascii") as handle:
+        json.dump(python_environment(os.environ), handle, sort_keys=True)
     manifest = {path: record(path) for path in walk("/")}
     with open(out, "w", encoding="ascii") as handle:
         json.dump(manifest, handle, sort_keys=True)
@@ -72,4 +80,4 @@ def build(out):
 
 
 if __name__ == "__main__":
-    print(f"manifest: {build(sys.argv[1])} entries")
+    print(f"manifest: {build(sys.argv[1], sys.argv[2])} entries")

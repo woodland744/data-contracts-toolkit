@@ -224,6 +224,7 @@ There is at most one finding per pointer, and the more specific rule wins. The m
 | `contradictory_old` | compatibility finding | 2 | no value satisfies this required field in the old schema, so no old payload exists |
 | `witness_unavailable` | compatibility finding | - | no full old-valid payload could be built (for example a required patterned field without a sample); the decision stands |
 | `witness_inconsistent` | compatibility finding | 3 | a constructed witness failed its own check; nothing is reported as a witness |
+| `internal_error` | compatibility finding | 3 | the evaluator failed unexpectedly (the rule names the exception type, never its message); nothing is decided |
 | `semantics_changed` | metadata finding | 2 | a semantic declaration (key role, money unit or timestamp meaning) was added, removed or changed; it needs review even when the structure is compatible |
 | `name_changed` | metadata finding | 2 | the contract's name changed: the two files describe different contracts |
 | `classification_changed` | metadata finding | - | a declared classification was added, removed or changed (metadata only) |

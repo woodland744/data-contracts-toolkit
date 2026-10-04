@@ -111,6 +111,110 @@ clone_control walk-skips-lookalikes oracle/manifest.py \
   'FAIL: a src/ module under /sysdata' \
   bash tests/infra/test_oracle_isolation.sh
 
+# KTD38: boolean definitions, internal errors, witnesses that read back
+control boolean-definition-not-resolved src/data_contracts/model.py \
+  '    if schema is True:' \
+  '    if schema is True and markers:' \
+  "$C::test_a_reference_to_a_boolean_definition_is_compared[true-to-string]" \
+  'assert found(result) == expected'
+
+control internal-error-called-compatible src/data_contracts/compatibility.py \
+  '        return CompatResult((internal_error(exc),))' \
+  '        return CompatResult(())' \
+  "$C::test_an_unexpected_exception_is_an_internal_error_with_its_type_name_only" \
+  'assert (result.decision, result.exit_code, found(result)) == ("error", 3, [("", "internal_error")])'
+
+control internal-error-echoes-message src/data_contracts/compatibility.py \
+  '    return CompatFinding("", "internal_error", type(exc).__name__)' \
+  '    return CompatFinding("", "internal_error", str(exc))' \
+  "$C::test_an_unexpected_exception_is_an_internal_error_with_its_type_name_only" \
+  'assert result.findings[0].rule == "_Boom"'
+
+control unreadable-witness-reported src/data_contracts/compatibility.py \
+  '        if not _readable(payload):' \
+  '        if False:' \
+  "$C::test_a_witness_that_cannot_be_written_as_input_is_unavailable" \
+  'assert (result.decision, found(result)) == ("incompatible", [("/n", "bound_tightened"), ("/n", "witness_unavailable")])'
+
+control decimal-exponent-expanded src/data_contracts/compatibility.py \
+  '    if value.as_tuple().exponent >= 0 and "E" not in str(value):
+        value = Decimal(f"{value}.0")' \
+  '    if value.as_tuple().exponent >= 0:
+        value = Decimal(f"{int(value)}.0")' \
+  "$C::test_a_decimal_witness_keeps_its_exponent_form" \
+  'assert found(result) == [("/x", "bound_tightened")]'
+
+control unwritable-kind-preferred src/data_contracts/compatibility.py \
+  '        elif _writable(failure[1]):' \
+  '        elif True:' \
+  "$C::test_a_decimal_witness_keeps_its_exponent_form" \
+  'assert found(result) == [("/x", "bound_tightened")]'
+
+# Planted evaluator errors for the oracle's independent checks (KTD38): each break the evaluator then misses
+# is a counterexample, and each recorded code class that differs from the matrix is reported.
+clone_control planted-max-length-ignored src/data_contracts/compatibility.py \
+  '        if old.min_len >= new.min_len and (new.max_len is None or (old.max_len is not None and old.max_len <= new.max_len)):' \
+  '        if old.min_len >= new.min_len:' \
+  'j2: counterexample at /s (evaluator said compatible)' \
+  "${EVALUATE_THEN_ORACLE[@]}"
+
+clone_control planted-null-removal-ignored src/data_contracts/compatibility.py \
+  '    if new is None:
+        return "kind_removed", pick(old)' \
+  '    if new is None:
+        return None if isinstance(old, Members) and None in old.values else ("kind_removed", pick(old))' \
+  'r4: counterexample at /s (evaluator said compatible)' \
+  "${EVALUATE_THEN_ORACLE[@]}"
+
+clone_control planted-required-added-ignored src/data_contracts/compatibility.py \
+  '    if old.absent and not new.absent:' \
+  '    if False:' \
+  'c1: counterexample at /b (evaluator said compatible)' \
+  "${EVALUATE_THEN_ORACLE[@]}"
+
+clone_control planted-upper-bound-ignored src/data_contracts/compatibility.py \
+  '                and (new.high is None or (old.high is not None and old.high <= new.high)))' \
+  '                and True)' \
+  't4: counterexample at /n (evaluator said compatible)' \
+  "${EVALUATE_THEN_ORACLE[@]}"
+
+clone_control planted-unsupported-dropped src/data_contracts/compatibility.py \
+  '        if markers:
+            findings += [CompatFinding(path(key), "unsupported", m.path) for m in sorted(set(markers))]
+            continue' \
+  '        if markers:
+            continue' \
+  'kw-allOf: recorded codes are of class compatible, the matrix expects review_required' \
+  "${EVALUATE_THEN_ORACLE[@]}"
+
+# A wrong incompatible expectation in the matrix: the oracle's own pool finds no counterexample
+clone_control planted-incompatible-expectation tests/compatibility-matrix/matrix.json \
+  '"n": {"type": "integer", "exclusiveMaximum": 11}}, "required": ["id"], "additionalProperties": false},
+     "expected": {"decision": "compatible", "findings": []}},' \
+  '"n": {"type": "integer", "exclusiveMaximum": 11}}, "required": ["id"], "additionalProperties": false},
+     "expected": {"decision": "incompatible", "findings": [["/n", "bound_tightened"]], "witness_key": "/n"}},' \
+  "t6: no counterexample in the oracle's pool (the matrix says incompatible)" \
+  bash -c 'docker compose run --rm --no-deps oracle'
+
+# The oracle's self-hardening (KTD38): each weakening must fail its case in test_oracle_isolation.sh
+clone_control mounts-in-kernel-trees-ignored oracle/check.py \
+  '        if kernel_tree and fstype not in KERNEL_FILESYSTEMS:' \
+  '        if False:' \
+  'FAIL: a src/ mount under /dev/shm' \
+  bash tests/infra/test_oracle_isolation.sh
+
+clone_control python-env-ignored oracle/check.py \
+  '    problems += [f"python_env {name}" for name in sorted(found) if image_env.get(name) != found[name]]' \
+  '    problems += []' \
+  'FAIL: a PYTHON* variable' \
+  bash tests/infra/test_oracle_isolation.sh
+
+clone_control isolation-flag-ignored oracle/check.py \
+  '    problems = [] if isolated else ["not_isolated"]' \
+  '    problems = []' \
+  'FAIL: the check run without -I' \
+  bash tests/infra/test_oracle_isolation.sh
+
 # Planted evaluator errors (U9): the evaluator in the clone is mutated, evaluated.json is regenerated
 # there, and the isolated oracle (the clone's compose file mounts the clone's matrix) must report each
 # error at its key.
@@ -149,11 +253,11 @@ clone_control walk-allows-anything-in-oracle oracle/check.py \
   '    return [f"unexpected_in_oracle {path}"]
 
 
-def main():' \
+def _unescape(field):' \
   '    return []
 
 
-def main():' \
+def _unescape(field):' \
   'FAIL: a src/ module renamed inside /oracle' \
   bash tests/infra/test_oracle_isolation.sh
 

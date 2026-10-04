@@ -164,3 +164,17 @@ def test_enum_and_const_together_are_their_intersection():
 def test_extension_values_keep_their_kind():
     assert spec_of({"x-a": Decimal("1.0")}).extensions != spec_of({"x-a": "1.0"}).extensions
     assert spec_of({"x-a": Decimal("1.0")}).extensions != spec_of({"x-a": 1}).extensions
+
+
+@pytest.mark.parametrize(("target", "expected"), [(True, model.ANY), (False, FieldSpec(kinds=frozenset()))],
+                         ids=["true", "false"])
+def test_a_reference_to_a_boolean_definition_resolves_to_any_or_nothing(target, expected):
+    """KTD38: $ref is resolved before true/false, so a boolean definition is ANY or nothing, not a crash."""
+    m = model.normalise(obj({"a": {"$ref": "#/$defs/d"}}, **{"$defs": {"d": target}}))
+    assert m.properties["a"] == expected
+
+
+def test_a_reference_to_a_boolean_definition_keeps_its_sibling_marker():
+    m = model.normalise(obj({"a": {"$ref": "#/$defs/d", "minLength": 1}}, **{"$defs": {"d": True}}))
+    assert m.properties["a"].kinds == frozenset(model.ALL_KINDS)
+    assert m.properties["a"].markers == (Marker("/properties/a/$ref", "$ref with siblings"),)

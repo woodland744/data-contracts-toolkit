@@ -7,7 +7,9 @@
 #   (4) a src/ module under an innocent name outside /oracle (only the walk by content can see it);
 #   (5) an image file whose content was replaced by a src/ module (the walk: changed);
 #   (6) a src/ module under /sysdata, a directory that only starts like /sys (the walk skips exactly
-#       /proc, /sys and /dev).
+#       /proc, /sys and /dev);
+#   (7) a src/ module mounted under /dev/shm, which the walk skips (the mount table must show it, KTD38);
+#   (8) a PYTHON* variable the image does not set; (9) the check run without -I (self-hardening, KTD38).
 # Each run is a `compose run` of the oracle service with one extra read-only mount.
 set -euo pipefail
 shopt -s inherit_errexit
@@ -23,12 +25,14 @@ scratch=$(mktemp -d "$repo/docs/evidence/raw/oracle-selftest.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 site=/usr/local/lib/python3.12/site-packages
 
-oracle() {  # oracle NAME EXTRA_RUN_ARGS...: sets status and report_file (the check's output)
-  local name=$1
+oracle() {  # oracle NAME EXTRA_RUN_ARGS... [-- COMMAND...]: sets status and report_file (the check's output)
+  local name=$1 args=() command=()
   shift
+  while [ $# -gt 0 ] && [ "$1" != -- ]; do args+=("$1"); shift; done
+  [ $# -gt 0 ] && { shift; command=("$@"); }
   set +e
   bash scripts/run_exclusive.sh --starts oracle "oracle-selftest-$name" -- \
-    docker compose run --rm --no-deps "$@" oracle > "$scratch/$name.out" 2>&1
+    docker compose run --rm --no-deps "${args[@]}" oracle "${command[@]}" > "$scratch/$name.out" 2>&1
   status=$?
   set -e
   report_file=$(sed -n 's/^log: //p' "$scratch/$name.out")
@@ -79,6 +83,23 @@ oracle sys-lookalike -v "$repo/src/data_contracts/compatibility.py:/sysdata/help
 if [ "$status" -eq 1 ] && has '  "result": "failed"' && mentions '"not_in_image /sysdata/helpers.py"'; then
   pass "a directory that only starts like /sys is walked (only /proc, /sys and /dev themselves are skipped)"
 else fail "a src/ module under /sysdata: exit $status: $(cat "$report_file")"; fi
+
+oracle dev-shm -v "$repo/src/data_contracts:/dev/shm/helpers:ro"
+if [ "$status" -eq 1 ] && has '  "result": "failed"' && mentions '"unexpected_mount /dev/shm/helpers"' \
+   && has '  "walk_problems": [],'; then
+  pass "a src/ mount under /dev/shm, which the walk skips, fails the mount table"
+else fail "a src/ mount under /dev/shm: exit $status: $(cat "$report_file")"; fi
+
+oracle python-env -e PYTHONPATH=/canary-7f3a
+if [ "$status" -eq 1 ] && has '  "result": "failed"' && mentions '"python_env PYTHONPATH"' \
+   && ! mentions canary-7f3a; then
+  pass "a PYTHON* variable the image does not set fails (its name only)"
+else fail "a PYTHON* variable: exit $status: $(cat "$report_file")"; fi
+
+oracle not-isolated -- python /oracle/bin/check.py
+if [ "$status" -eq 1 ] && has '  "result": "failed"' && mentions '"not_isolated"'; then
+  pass "the check run without -I fails"
+else fail "the check run without -I: exit $status: $(cat "$report_file")"; fi
 
 [ "$failures" -eq 0 ] || { echo "test_oracle_isolation: $failures failure(s)" >&2; exit 1; }
 echo "test_oracle_isolation: passed"

@@ -387,6 +387,314 @@
     ]
    ]
   },
+  "kw-allOf": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-anchor": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-anyOf": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-contains": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-contentEncoding": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-contentMediaType": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-contentSchema": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-dependentRequired": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-dependentSchemas": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-else": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-if": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-items": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-maxContains": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-maxItems": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-maxProperties": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-minContains": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-minItems": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-minProperties": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-multipleOf": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-not": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-oneOf": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-patternProperties": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-prefixItems": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-propertyNames": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-then": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-unevaluatedItems": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-unevaluatedProperties": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-uniqueItems": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
   "l1": {
    "decision": "review_required",
    "findings": [
@@ -421,6 +729,34 @@
      "/c",
      "unsupported",
      null
+    ]
+   ],
+   "metadata": []
+  },
+  "n1": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/c",
+     "kind_removed",
+     {
+      "c": null,
+      "id": "a"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "n2": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/n",
+     "kind_removed",
+     {
+      "id": "a",
+      "n": null
+     }
     ]
    ],
    "metadata": []
@@ -572,6 +908,144 @@
      }
     ]
    ],
+   "metadata": []
+  },
+  "rf1": {
+   "decision": "compatible",
+   "findings": [],
+   "metadata": []
+  },
+  "rf2": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/c",
+     "bound_tightened",
+     {
+      "c": "a",
+      "id": "a"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "rf3": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/c",
+     "kind_removed",
+     {
+      "c": 0,
+      "id": "a"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "rf4": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/c",
+     "kind_removed",
+     {
+      "c": "",
+      "id": "a"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "rf5": {
+   "decision": "compatible",
+   "findings": [],
+   "metadata": []
+  },
+  "rf6": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "t1": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/s",
+     "bound_tightened",
+     {
+      "id": "a",
+      "s": ""
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "t2": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/s",
+     "bound_tightened",
+     {
+      "id": "a",
+      "s": "aa"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "t3": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/s",
+     "bound_tightened",
+     {
+      "id": "a",
+      "s": "aaaaaaaaaa"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "t4": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/n",
+     "bound_tightened",
+     {
+      "id": "a",
+      "n": 10
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "t5": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/x",
+     "bound_tightened",
+     {
+      "id": "a",
+      "x": 10
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "t6": {
+   "decision": "compatible",
+   "findings": [],
    "metadata": []
   },
   "u1": {

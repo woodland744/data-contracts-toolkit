@@ -37,6 +37,6 @@ RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements-oracle.lock
 # Size, mode and owner are kept too, for the few root-only files the runtime user cannot read. The walk is
 # oracle/manifest.py, the one check.py uses at run time.
 COPY oracle/manifest.py /opt/oracle-manifest.py
-RUN python /opt/oracle-manifest.py /opt/oracle-image.json
+RUN python /opt/oracle-manifest.py /opt/oracle-image.json /opt/oracle-env.json
 WORKDIR /oracle
 USER ${UID}:${GID}

@@ -11,8 +11,12 @@
    inside or outside /oracle, and so does an image file whose content was replaced.
 2. Second layer, by name: /oracle holds exactly its two mounts, `data_contracts` is not importable,
    and no directory named data_contracts and no pyproject.toml exists anywhere.
-3. The validator the differential check needs is present at its pin.
-4. The differential check (differential.py) over seeds 1-20.
+3. Self-hardening: Python runs isolated (-I), no PYTHON* variable is set beyond the image's own with
+   their recorded values (names are reported, never values), and /proc/self/mountinfo shows exactly the expected mounts: outside /proc, /sys and /dev only
+   the root, Docker's /etc files and docker-init, and the two read-only /oracle mounts; inside those trees
+   only kernel and memory filesystems (a bind mount of a host directory there is a problem).
+4. The validator the differential check needs is present at its pin.
+5. The differential check (differential.py) over seeds 1-20.
 Prints one JSON report and exits 0 only if every step holds.
 """
 
@@ -31,12 +35,17 @@ EXPECTED_MOUNTS = {"bin", "matrix"}
 ORACLE_FILES = {"check.py", "differential.py", "manifest.py", "README.md"}
 MATRIX_FILES = {"matrix.json": "matrix_version", "evaluated.json": "evaluated_version"}
 MANIFEST = "/opt/oracle-image.json"
+IMAGE_ENV = "/opt/oracle-env.json"  # the image's own PYTHON* variables, recorded at build time
 # Files Docker writes into every container at run time (docker-init with init: true).
 DOCKER_MANAGED = {"/etc/hosts", "/etc/hostname", "/etc/resolv.conf", "/etc/mtab", "/.dockerenv", "/sbin/docker-init",
                   "/usr/sbin/docker-init"}
 FORBIDDEN_DIRS = {"data_contracts"}
 FORBIDDEN_FILES = {"pyproject.toml"}
 JSONSCHEMA = "4.26.0"
+EXPECTED_MOUNT_POINTS = {"/", "/etc/resolv.conf", "/etc/hostname", "/etc/hosts", "/sbin/docker-init",
+                         "/usr/sbin/docker-init", "/oracle/bin", "/oracle/matrix"}
+READ_ONLY_MOUNTS = {"/oracle/bin", "/oracle/matrix"}
+KERNEL_FILESYSTEMS = {"proc", "sysfs", "tmpfs", "devpts", "mqueue", "cgroup", "cgroup2"}
 
 
 def walk(manifest_entries):
@@ -85,7 +94,57 @@ def _oracle_file(path):
     return [f"unexpected_in_oracle {path}"]
 
 
+def _unescape(field):
+    """A mountinfo field: spaces, tabs, newlines and backslashes are written as octal escapes."""
+    out, index = bytearray(), 0
+    while index < len(field):
+        if field[index:index + 1] == b"\\" and field[index + 1:index + 4].isdigit():
+            out.append(int(field[index + 1:index + 4], 8))
+            index += 4
+        else:
+            out += field[index:index + 1]
+            index += 1
+    return out.decode("utf-8", "replace")
+
+
+def mounts_of(mountinfo):
+    """(mount point, options, filesystem type) for each line of /proc/self/mountinfo (bytes)."""
+    found = []
+    for line in mountinfo.split(b"\n"):
+        if not line:
+            continue
+        head, _, tail = line.partition(b" - ")
+        fields = head.split(b" ")
+        found.append((_unescape(fields[4]), fields[5].decode("ascii", "replace").split(","),
+                      tail.split(b" ")[0].decode("ascii", "replace")))
+    return found
+
+
+def hardening(mountinfo, environ, isolated, image_env):
+    """Problems with the interpreter and the mounts: names and mount points only, never values."""
+    problems = [] if isolated else ["not_isolated"]
+    found = manifest.python_environment(environ)
+    problems += [f"python_env {name}" for name in sorted(found) if image_env.get(name) != found[name]]
+    seen = set()
+    for point, options, fstype in mounts_of(mountinfo):
+        kernel_tree = manifest.skipped(point)
+        if kernel_tree and fstype not in KERNEL_FILESYSTEMS:
+            problems.append(f"unexpected_mount {point}")
+        elif not kernel_tree:
+            seen.add(point)
+            if point not in EXPECTED_MOUNT_POINTS:
+                problems.append(f"unexpected_mount {point}")
+            elif point in READ_ONLY_MOUNTS and "ro" not in options:
+                problems.append(f"writable_mount {point}")
+    problems += [f"missing_mount {point}" for point in sorted(READ_ONLY_MOUNTS - seen)]
+    return problems
+
+
 def main():
+    with open(IMAGE_ENV, "rb") as handle:
+        image_env = json.loads(handle.read())
+    with open("/proc/self/mountinfo", "rb") as handle:
+        hardening_problems = hardening(handle.read(), dict(os.environ), sys.flags.isolated == 1, image_env)
     with open(MANIFEST, "rb") as handle:
         manifest_entries = json.loads(handle.read())
     walk_problems, forbidden = walk(manifest_entries)
@@ -95,6 +154,7 @@ def main():
     problems, summary = differential.check(differential.load(differential.MATRIX),
                                            differential.load(differential.EVALUATED), list(range(1, 21)))
     report = {
+        "hardening_problems": hardening_problems,
         "walk_problems": walk_problems,
         "manifest_entries": len(manifest_entries),
         "mounts": sorted(mounts),
@@ -107,7 +167,7 @@ def main():
         "differential_problems": problems,
         "uid": os.getuid(),
     }
-    ok = (not walk_problems and report["mounts_ok"] and not importable and not forbidden and report["jsonschema_ok"]
+    ok = (not hardening_problems and not walk_problems and report["mounts_ok"] and not importable and not forbidden and report["jsonschema_ok"]
           and not problems)
     report["result"] = "passed" if ok else "failed"
     print(json.dumps(report, indent=2))

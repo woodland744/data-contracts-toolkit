@@ -22,7 +22,8 @@ FACTS ?= $(RAW)/facts-$(STAMP)
 BASE_IMAGE := $(shell sed -n 's/^FROM \(python[^ ]*@sha256:[0-9a-f]\{64\}\) AS base$$/\1/p' Dockerfile)
 UV := uv==0.13.0
 
-.PHONY: help build down facts check-compose test-py test-host oracle-check evidence-header ci ci-steps \
+.PHONY: help build down facts check-compose check-compose-steps test-py test-py-steps test-host test-host-steps \
+	oracle-check oracle-check-steps evidence-header evidence-header-steps ci ci-steps \
 	lock m0-controls m0-controls-steps m1-controls m1-controls-steps m2-controls m2-controls-steps m3-controls m3-controls-steps m4-controls m4-controls-steps doc-tables doc-tables-steps matrix matrix-steps matrix-report matrix-report-steps collect collect-steps pytest pytest-steps py py-steps
 
 help:
@@ -39,15 +40,24 @@ down:
 facts:
 	test -d $(FACTS) || bash scripts/docker_facts.sh $(FACTS)
 
-check-compose: facts
+# Each target that starts containers runs in a compose project of its own and tears down only that
+# project (scripts/run_project.sh), so no network or volume of the interactive project is left behind;
+# the *-steps targets are what runs inside it (make ci runs them all in one project).
+check-compose:
+	$(RUN_PROJECT) compose check-compose-steps
+check-compose-steps: facts
 	$(EXCLUSIVE) check-compose -- $(DEV) python scripts/check_compose.py --facts $(FACTS)
 
 # The compose tests read the live `docker compose config` from the facts directory.
-test-py: facts
+test-py:
+	$(RUN_PROJECT) testpy test-py-steps
+test-py-steps: facts
 	$(EXCLUSIVE) test-py -- $(DEV) env DCT_FACTS=$(FACTS) python -m pytest
 
 # Host-side tests: they need the Docker CLI, so they cannot run in dev.
 test-host:
+	$(RUN_PROJECT) testhost test-host-steps
+test-host-steps:
 	$(EXCLUSIVE) test-host -- bash tests/infra/test_run_exclusive.sh
 	bash tests/infra/test_errexit.sh
 	bash tests/infra/test_teardown.sh
@@ -56,11 +66,15 @@ test-host:
 	bash tests/infra/test_oracle_isolation.sh
 	bash tests/infra/test_control_targets.sh
 
-# The oracle container (KTD8): its isolation check (M0); the differential check arrives in U9.
+# The oracle container (KTD8, KTD36): isolation by content, self-hardening, and the differential check.
 oracle-check:
+	$(RUN_PROJECT) oracle oracle-check-steps
+oracle-check-steps:
 	$(EXCLUSIVE) --starts oracle oracle-check -- $(COMPOSE) run --rm --no-deps oracle
 
 evidence-header:
+	$(RUN_PROJECT) header evidence-header-steps FACTS=$(FACTS) STAMP=$(STAMP) CHECKS="$(CHECKS)"
+evidence-header-steps:
 	$(EXCLUSIVE) evidence-header -- $(DEV) python scripts/evidence.py header --expect-limits 1.00 1280 \
 		--facts $(FACTS) --out $(RAW)/header-$(STAMP).json $(CHECKS)
 
@@ -68,11 +82,11 @@ evidence-header:
 ci:
 	$(RUN_PROJECT) ci ci-steps
 ci-steps: build
-	$(MAKE) check-compose FACTS=$(FACTS)
-	$(MAKE) test-py FACTS=$(FACTS)
-	$(MAKE) test-host
-	$(MAKE) oracle-check
-	$(MAKE) evidence-header FACTS=$(FACTS) STAMP=$(STAMP) \
+	$(MAKE) check-compose-steps FACTS=$(FACTS)
+	$(MAKE) test-py-steps FACTS=$(FACTS)
+	$(MAKE) test-host-steps
+	$(MAKE) oracle-check-steps
+	$(MAKE) evidence-header-steps FACTS=$(FACTS) STAMP=$(STAMP) \
 		CHECKS="--check check-compose=passed --check test-py=passed --check test-host=passed --check oracle-check=passed"
 
 # Both locks, resolved for the image's platform in a capped, labelled one-off of the pinned base

@@ -24,7 +24,7 @@ DOC_CATEGORIES = {  # the requirement doc's change table, row by row
     "relax a supported bound", "tighten a supported bound", "change key identity, money units or timestamp meaning",
     "introduce an unsupported construct"}
 RISK_CATEGORIES = {"type change", "nullability change", "pattern, format or extension change", "contradictory domain",
-                   "unknown-field policy", "witness construction"}
+                   "unknown-field policy", "witness construction", "$defs and $ref"}
 
 
 def envelope_of(schema):
@@ -68,6 +68,43 @@ def test_every_change_table_row_and_risk_has_fixtures():
     assert {decision for _, decision in decisions} == {"compatible", "incompatible", "review_required"}
 
 
+def _keywords_in(schema, found):
+    """Every keyword used in a schema, at any depth (keys of the maps that hold names are not keywords)."""
+    if isinstance(schema, list):
+        for item in schema:
+            _keywords_in(item, found)
+    elif isinstance(schema, dict):
+        for key, value in schema.items():
+            found.add(key)
+            if key in ("properties", "$defs", "patternProperties", "dependentSchemas"):
+                for sub in value.values():
+                    _keywords_in(sub, found)
+            elif key not in ("enum", "const", "required", "dependentRequired", "examples", "default"):
+                _keywords_in(value, found)
+    return found
+
+
+def test_every_compared_review_or_unsupported_keyword_appears_in_some_row():
+    from data_contracts import subset
+    used = set()
+    for row in ROWS:
+        for side in ("old", "new"):
+            _keywords_in(row[side]["schema"] if row["level"] == "envelope" else row[side], used)
+    wanted = {k for k, rule in subset.KEYWORDS.items()
+              if rule.category in (subset.COMPARED, subset.REVIEW, subset.UNSUPPORTED)}
+    assert sorted(wanted - used) == []
+
+
+def test_every_unsupported_keyword_has_its_own_review_row():
+    from data_contracts import subset
+    unsupported = {k for k, rule in subset.KEYWORDS.items() if rule.category == subset.UNSUPPORTED}
+    rows = {row["id"]: row for row in ROWS}
+    for keyword in unsupported:
+        row = rows["kw-" + keyword.lstrip("$")]
+        assert set(row["new"]["properties"]["c"]) == {"type", keyword}
+        assert row["expected"] == {"decision": "review_required", "findings": [["/c", "unsupported"]]}
+
+
 def test_rows_have_unique_ids_and_known_levels():
     assert len({row["id"] for row in ROWS}) == len(ROWS)
     assert {row["level"] for row in ROWS} == {"schema", "envelope"}
@@ -81,7 +118,7 @@ def test_every_incompatible_row_but_the_unavailable_one_names_its_witness_key():
 
 def test_the_matrix_report_counts_expected_against_observed():
     report = matrix_report.render(MATRIX, evaluate_matrix.evaluate)
-    assert "| **total** | 58 | 58 | 0 | 17 | 24 | 17 |" in report
+    assert "| **total** | 100 | 100 | 0 | 20 | 34 | 46 |" in report
     assert "No row disagrees" in report
 
 
@@ -89,15 +126,22 @@ def test_a_planted_mismatch_shows_in_the_report():
     planted = copy.deepcopy(MATRIX)
     planted["rows"][0]["expected"]["decision"] = "incompatible"
     report = matrix_report.render(planted, evaluate_matrix.evaluate)
-    assert "| **total** | 58 | 57 | 1 |" in report and "a1: expected incompatible, observed compatible" in report
+    assert "| **total** | 100 | 99 | 1 |" in report and "a1: expected incompatible, observed compatible" in report
 
 
-def test_the_oracle_knows_the_evaluators_review_codes():
-    """The oracle writes the review codes out itself (it never imports the toolkit); the two must agree, or
-    a new review code would be taken for incompatible and its row skipped from the counterexample search."""
+def _oracle_constant(name):
     import ast
-    from data_contracts import compatibility
     tree = ast.parse((REPO / "oracle" / "differential.py").read_bytes())
     assigned = next(node.value for node in tree.body if isinstance(node, ast.Assign)
-                    and [t.id for t in node.targets] == ["REVIEW_CODES"])
-    assert set(ast.literal_eval(assigned.args[0])) == set(compatibility.REVIEW)
+                    and [t.id for t in node.targets] == [name])
+    return set(ast.literal_eval(assigned.args[0]))
+
+
+def test_the_oracle_knows_the_evaluators_code_classes():
+    """The oracle writes the code classes out itself (it never imports the toolkit); they must agree, or a new
+    review code would be taken for incompatible and its row's class check would be wrong."""
+    from data_contracts import compatibility, policies
+    assert _oracle_constant("REVIEW_CODES") == set(compatibility.REVIEW)
+    assert _oracle_constant("ERROR_CODES") == {c for c, s in compatibility.SEVERITY.items() if s == "error"}
+    assert _oracle_constant("METADATA_REVIEW_CODES") == {
+        c for c, s in policies.SEVERITY.items() if s == "review_required"}

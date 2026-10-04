@@ -379,3 +379,71 @@ def test_an_open_object_gaining_a_patterned_property_is_incompatible_on_other_ki
 def test_a_pattern_removed_is_still_review_on_a_declared_key():
     assert found(compare(with_props(s={"type": "string", "pattern": "^a"}), with_props(s={"type": "string"}))) == [
         ("/s", "pattern_changed")]
+
+
+# --- KTD38: boolean definitions, internal errors, witnesses that read back ---
+
+@pytest.mark.parametrize(("old_def", "new_def", "expected"), [
+    (True, {"type": "string"}, [("/a", "kind_removed")]),
+    ({"type": "string"}, True, []),
+    (False, {"type": "string"}, []),
+    ({"type": "string"}, False, [("/a", "kind_removed")]),
+], ids=["true-to-string", "string-to-true", "false-to-string", "string-to-false"])
+def test_a_reference_to_a_boolean_definition_is_compared(old_def, new_def, expected):
+    def schema(target):
+        return with_props(obj({"id": ID}, ["id"], **{"$defs": {"d": target}}), a={"$ref": "#/$defs/d"})
+    result = compare(schema(old_def), schema(new_def))
+    assert found(result) == expected
+
+
+class _Boom(Exception):
+    pass
+
+
+def test_an_unexpected_exception_is_an_internal_error_with_its_type_name_only(monkeypatch):
+    canary = "canary-7f3a-secret"
+
+    def explode(schema):
+        raise _Boom(canary)
+    monkeypatch.setattr(compatibility.model, "normalise", explode)
+    result = compatibility.compare_schemas(BASE, BASE)
+    assert (result.decision, result.exit_code, found(result)) == ("error", 3, [("", "internal_error")])
+    assert result.findings[0].rule == "_Boom"
+    assert canary not in str(result.findings[0]) and canary not in repr(result.findings[0])
+
+
+def test_an_unexpected_exception_in_the_metadata_comparison_is_an_internal_error(monkeypatch):
+    def explode(old, new):
+        raise KeyError("canary-7f3a-secret")
+    monkeypatch.setattr(compatibility.policies, "compare_metadata", explode)
+    envelope = {"schema": BASE}
+    result = compatibility.compare(envelope, envelope)
+    assert (result.decision, result.exit_code) == ("error", 3)
+    assert [(f.code, f.rule) for f in result.structural.findings] == [("internal_error", "KeyError")]
+
+
+def test_a_witness_that_cannot_be_written_as_input_is_unavailable():
+    """One past a 64-digit maximum has 65 digits: the reader refuses it (number_too_long), so no witness."""
+    high = int("9" * 64)
+    result = compare(with_props(n={"type": "integer", "minimum": 0}),
+                     with_props(n={"type": "integer", "minimum": 0, "maximum": high}))
+    assert (result.decision, found(result)) == ("incompatible", [("/n", "bound_tightened"), ("/n", "witness_unavailable")])
+
+
+def test_a_decimal_witness_keeps_its_exponent_form():
+    result = compare(with_props(x={"type": "number", "minimum": Decimal("1E+400")}),
+                     with_props(x={"type": "number", "minimum": Decimal("2E+400")}))
+    assert found(result) == [("/x", "bound_tightened")]
+    witness = result.findings[0].witness
+    assert type(witness["x"]) is Decimal and witness["x"] == Decimal("1E+400")
+    assert parser.parse(compatibility.jsonout.dumps(witness).encode(), "json") == witness
+
+
+def test_every_reported_witness_reads_back_through_the_toolkit_reader():
+    for old, new in [(with_props(n={"type": "integer", "maximum": 10}), with_props(n={"type": "integer", "maximum": 5})),
+                     (with_props(x={"type": "number"}), with_props(x={"type": "integer"})),
+                     (with_props(s={"type": "string", "maxLength": 1}), with_props(s={"enum": ["a"]}))]:
+        for finding in compare(old, new).findings:
+            if finding.witness is not None:
+                text = compatibility.jsonout.dumps(finding.witness).encode()
+                assert payloads.same_value(parser.parse(text, "json"), finding.witness)

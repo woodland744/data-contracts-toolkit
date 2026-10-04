@@ -12,8 +12,12 @@ toolkit's payload validation does):
   - a row the evaluator called compatible must have no counterexample: no generated payload that the
     old schema accepts and the new one rejects;
   - a row the matrix calls compatible likewise (the hand-written expectation is checked too);
-  - every witness the evaluator reported must be valid under old and invalid under new.
-Each problem names the row and the key of the counterexample. Review and error rows are counted only.
+  - a row the matrix calls incompatible must have at least one counterexample in the oracle's own pool,
+    unless the matrix declares witness_unavailable for it (the expectation is confirmed independently);
+  - every witness the evaluator reported must be valid under old and invalid under new;
+  - the codes the evaluator recorded must be of the class the matrix expects (review codes for a review
+    row, a break for an incompatible one).
+Each problem names the row and the key of the counterexample.
 Usage: python -I differential.py [--matrix PATH] [--evaluated PATH] [--seeds 1-20]
 Prints one JSON report; exits 0 only if no problem was found.
 """
@@ -35,6 +39,10 @@ EXTRA_KEYS = ("note", "zz_extra")
 # texts, so the oracle stays independent of the toolkit's code).
 REVIEW_CODES = frozenset({"unsupported", "type_changed", "pattern_changed", "format_changed", "extension_changed",
                           "deprecated_changed", "pattern_undecidable", "contradictory_old"})
+ERROR_CODES = frozenset({"witness_inconsistent", "internal_error"})
+# The metadata codes that need review (policies.SEVERITY; compared the same way).
+METADATA_REVIEW_CODES = frozenset({"semantics_changed", "name_changed"})
+ORDER = ("compatible", "review_required", "incompatible", "error")
 
 
 def same(a, b):
@@ -124,12 +132,33 @@ def failing_key(validator, payload):
     return ""
 
 
+_NONE = object()
+
+
+def minimal_base(schema, values):
+    """A payload with each required key set to the first pool value its own property schema accepts (with the
+    root's $defs, so references resolve), or None when some key has no such value."""
+    defs, props = schema.get("$defs") or {}, schema.get("properties") or {}
+    base = {}
+    for key in schema.get("required") or []:
+        sub = props.get(key, schema.get("additionalProperties", True))
+        validator = Strict(sub if isinstance(sub, bool) else dict(sub, **{"$defs": defs}))
+        chosen = next((value for value in values if validator.is_valid(value)), _NONE)
+        if chosen is _NONE:
+            return None
+        base[key] = chosen
+    return base
+
+
 def counterexamples(old, new, samples, seeds):
     """(number of old-valid payloads tried, [(key, payload)] the new schema rejects)."""
     old_v, new_v = Strict(old), Strict(new)
     values, keys = pool(old, new, samples=samples), keys_of(old, new)
     tried, found = 0, []
     bases = [s for s in samples if isinstance(s, dict) and old_v.is_valid(s)]
+    built = minimal_base(old, values)
+    if not bases and built is not None and old_v.is_valid(built):
+        bases.append(built)
 
     def test(payload):
         nonlocal tried
@@ -155,7 +184,9 @@ def counterexamples(old, new, samples, seeds):
 
 
 def check(matrix, evaluated, seeds):
-    problems, summary = [], {"rows": 0, "compatible_checked": 0, "witnesses_checked": 0, "skipped": 0, "payloads": 0}
+    problems = []
+    summary = {"rows": 0, "compatible_checked": 0, "incompatible_confirmed": 0, "review_classes_checked": 0,
+               "witnesses_checked": 0, "skipped": 0, "payloads": 0}
     for row in matrix["rows"]:
         summary["rows"] += 1
         decided = evaluated["rows"].get(row["id"])
@@ -172,14 +203,29 @@ def check(matrix, evaluated, seeds):
                 if not (old_v.is_valid(witness) and not new_v.is_valid(witness)):
                     problems.append(f"{row['id']}: witness_rejected at {path}")
         structural_decision = _structural_decision(structural)
-        if structural_decision != "compatible" and row["expected"]["decision"] != "compatible":
+        expected = row["expected"]["decision"]
+        recorded = max([structural_decision] + [
+            "review_required" for _, code in decided["metadata"] if code in METADATA_REVIEW_CODES], key=ORDER.index)
+        if expected in ("review_required", "incompatible") and recorded != expected:
+            problems.append(f"{row['id']}: recorded codes are of class {recorded}, the matrix expects {expected}")
+        if expected == "review_required":
+            summary["review_classes_checked"] += 1
+        unavailable = any(code == "witness_unavailable" for _, code in row["expected"]["findings"])
+        confirm = expected == "incompatible" and not unavailable
+        if structural_decision != "compatible" and expected != "compatible" and not confirm:
             summary["skipped"] += 1
             continue
         tried, found = counterexamples(old, new, row.get("samples", []), seeds)
-        summary["compatible_checked"] += 1
+        summary["payloads"] += tried
         if tried == 0:
             problems.append(f"{row['id']}: no old-valid payload generated; the row is not checked (add samples)")
-        summary["payloads"] += tried
+        if confirm:
+            summary["incompatible_confirmed"] += bool(found)
+            if tried and not found:
+                problems.append(f"{row['id']}: no counterexample in the oracle's pool (the matrix says incompatible)")
+            if structural_decision != "compatible":
+                continue
+        summary["compatible_checked"] += 1
         for key in sorted({key for key, _ in found}):
             who = "evaluator" if structural_decision == "compatible" else "matrix"
             problems.append(f"{row['id']}: counterexample at {key or '/'} ({who} said compatible)")
@@ -188,7 +234,7 @@ def check(matrix, evaluated, seeds):
 
 def _structural_decision(findings):
     codes = {code for _, code, _ in findings}
-    if "witness_inconsistent" in codes:
+    if codes & ERROR_CODES:
         return "error"
     if codes - REVIEW_CODES - {"witness_unavailable"}:
         return "incompatible"

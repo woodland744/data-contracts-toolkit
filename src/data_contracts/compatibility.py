@@ -27,7 +27,7 @@ import re
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from . import model, payloads, policies
+from . import jsonout, model, parser, payloads, policies
 from .envelope import FINDING_EXIT_CODE, REVIEW_EXIT_CODE
 from .model import ANY, FieldSpec
 from .parser import EXIT_CODE, pointer
@@ -68,9 +68,11 @@ COMPAT_RULES = {
     "witness_unavailable": "no full old-valid payload could be built (for example a required patterned field "
                            "without a sample); the decision stands",
     "witness_inconsistent": "a constructed witness failed its own check; nothing is reported as a witness",
+    "internal_error": "the evaluator failed unexpectedly (the rule names the exception type, never its message); "
+                      "nothing is decided",
 }
 SEVERITY = {**{code: "incompatible" for code in INCOMPATIBLE}, **{code: "review_required" for code in REVIEW},
-            "witness_unavailable": "info", "witness_inconsistent": "error"}
+            "witness_unavailable": "info", "witness_inconsistent": "error", "internal_error": "error"}
 
 
 @dataclass(frozen=True, order=True)
@@ -124,8 +126,17 @@ def worst(decisions):
 
 def compare(old_envelope, new_envelope, samples=()):
     """Compare two envelopes that passed the envelope checks: their schemas, then their metadata."""
-    return ContractComparison(compare_schemas(old_envelope["schema"], new_envelope["schema"], samples),
-                              policies.compare_metadata(old_envelope, new_envelope))
+    structural = compare_schemas(old_envelope["schema"], new_envelope["schema"], samples)
+    try:
+        metadata = policies.compare_metadata(old_envelope, new_envelope)
+    except Exception as exc:  # noqa: BLE001 - never an uncaught exception (exit 1); an error, exit 3 (KTD38)
+        return ContractComparison(CompatResult((internal_error(exc),)), ())
+    return ContractComparison(structural, metadata)
+
+
+def internal_error(exc):
+    """The finding for an unexpected exception: its type name only, never its message (it may hold a value)."""
+    return CompatFinding("", "internal_error", type(exc).__name__)
 
 
 # --- value sets per kind ---
@@ -249,17 +260,27 @@ def first_failure(old, new):
     breaks, or (REVIEW_MARK, code) when no kind breaks but one is undecidable."""
     if old.absent and not new.absent:
         return "required_added", ABSENT
-    review = None
+    review = unwritable = None
     for kind in WITNESS_KINDS:
         if kind not in old.parts:
             continue
         failure = _part_failure(old.parts[kind], new.parts.get(kind))
         if failure is None:
             continue
-        if failure[0] != REVIEW_MARK:
+        if failure[0] == REVIEW_MARK:
+            review = review or failure
+        elif _writable(failure[1]):
             return failure
-        review = review or failure
-    return review
+        else:  # a number too long to be read back as input: another kind may give a usable witness (KTD38)
+            unwritable = unwritable or failure
+    return unwritable or review
+
+
+def _writable(value):
+    if isinstance(value, bool) or not isinstance(value, (int, Decimal)):
+        return True
+    text = str(value) if isinstance(value, int) else jsonout.decimal_text(value)
+    return len(text) <= parser.MAX_NUMBER_CHARS
 
 
 def _part_failure(old, new):
@@ -375,10 +396,11 @@ def _order(value):
 
 
 def _decimal_literal(value):
-    """A Decimal written with a fraction, so it stays the decimal kind when written out (KTD34)."""
+    """A Decimal written with a fraction or an exponent, so it stays the decimal kind when written out (KTD34);
+    an exponent form is kept (1E+400 is never expanded to 401 digits, KTD38)."""
     value = Decimal(value)
-    if value.as_tuple().exponent >= 0:
-        value = Decimal(f"{int(value)}.0")
+    if value.as_tuple().exponent >= 0 and "E" not in str(value):
+        value = Decimal(f"{value}.0")
     return value
 
 
@@ -407,6 +429,13 @@ def _review(old, new):
 
 
 def compare_schemas(old_schema, new_schema, samples=()):
+    try:
+        return _compare_schemas(old_schema, new_schema, samples)
+    except Exception as exc:  # noqa: BLE001 - never an uncaught exception (exit 1); an error, exit 3 (KTD38)
+        return CompatResult((internal_error(exc),))
+
+
+def _compare_schemas(old_schema, new_schema, samples):
     old, new = model.normalise(old_schema), model.normalise(new_schema)
     if old.markers or new.markers:
         return CompatResult(tuple(sorted({CompatFinding("", "unsupported", m.path) for m in old.markers + new.markers})))
@@ -485,6 +514,8 @@ class _Witnesses:
         old_validator, new_validator = self._validators
         if not (old_validator.is_valid(payload) and not new_validator.is_valid(payload)):
             return [CompatFinding(path, "witness_inconsistent")]
+        if not _readable(payload):  # e.g. an integer one past a 64-character bound: not writable as input
+            return [CompatFinding(path, code), CompatFinding(path, "witness_unavailable")]
         return [CompatFinding(path, code, witness=payload)]
 
     def _payload(self, key, value):
@@ -525,6 +556,15 @@ class _Witnesses:
             name = "unknown_field" if suffix == 1 else f"unknown_field_{suffix}"
             if name not in self.declared:
                 return name
+
+
+def _readable(payload):
+    """Whether the witness, written canonically, reads back through the toolkit's own JSON reader as the same
+    payload (KTD38): a reported witness can always be fed back as a sample."""
+    try:
+        return payloads.same_value(parser.parse(jsonout.dumps(payload).encode("ascii"), "json"), payload)
+    except parser.InputError:
+        return False
 
 
 def _place(payload, key, value):

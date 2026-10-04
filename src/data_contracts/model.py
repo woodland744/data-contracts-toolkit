@@ -12,7 +12,7 @@ property admits them at all (an untyped, unconstrained property admits everythin
 """
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
 from . import jsonout, subset
@@ -120,16 +120,16 @@ def _rule(keyword, path):
 
 
 def _field(schema, path, defs):
-    if schema is True:
-        return ANY
-    if schema is False:
-        return FieldSpec(kinds=frozenset())
     markers = []
-    if "$ref" in schema:
+    if isinstance(schema, dict) and "$ref" in schema:  # resolved first: the target may be true or false
         target = _resolve(schema["$ref"], path, defs)
         if any(_rule(k, path + [k]).category != subset.ANNOTATION for k in schema if k != "$ref"):
             markers.append(Marker(pointer(path + ["$ref"]), "$ref with siblings"))
         schema = target
+    if schema is True:
+        return replace(ANY, markers=tuple(markers))
+    if schema is False:
+        return FieldSpec(kinds=frozenset(), markers=tuple(markers))
     values = {}
     for keyword, value in schema.items():
         rule = _rule(keyword, path + [keyword])

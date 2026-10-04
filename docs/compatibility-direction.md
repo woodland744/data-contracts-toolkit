@@ -31,8 +31,8 @@ Each finding names the payload key it concerns: `/name` for a declared field, `/
   - A review code does not stop the check: a key whose type narrows is incompatible with a witness, and `type_changed` is reported beside it.
   - So is `contradictory_old`. It replaces every per-key finding.
   - An unsupported construct at the root, such as `patternProperties`, makes the whole comparison review.
-- **Error** (exit 3). `witness_inconsistent`: a constructed witness failed its own check, and nothing is reported as a witness.
-- **Info.** `witness_unavailable`: no whole old-valid payload could be built, for example a required patterned field with no sample. The decision stays incompatible.
+- **Error** (exit 3). `witness_inconsistent`: a constructed witness failed its own check, and nothing is reported as a witness. `internal_error`: the evaluator failed unexpectedly; the rule names the exception type only.
+- **Info.** `witness_unavailable`: no whole old-valid payload could be built, for example a required patterned field with no sample, or one that would not read back as input (an integer longer than 64 characters). The decision stays incompatible. Every reported witness reads back through the toolkit's JSON reader as the same payload.
 
 **Metadata.** Envelope comparisons add metadata findings, kept apart from the structural result. Semantics and name changes are review. Classification, retention, indicator and owner changes are reported only.
 
