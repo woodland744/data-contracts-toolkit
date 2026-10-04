@@ -153,3 +153,14 @@ def test_additional_properties_forms():
 def test_annotations_are_ignored():
     assert spec_of({"type": "string", "title": "t", "description": "d", "examples": ["x"], "default": "x"}) == spec_of(
         {"type": "string"})
+
+
+def test_enum_and_const_together_are_their_intersection():
+    assert spec_of({"enum": [1, 2, 3], "const": 3}).enum == frozenset({("int", 3)})
+    assert spec_of({"enum": [1, 2], "const": 3}).enum == frozenset()
+    assert spec_of({"enum": [1, 2], "const": 3}).kinds == frozenset()
+
+
+def test_extension_values_keep_their_kind():
+    assert spec_of({"x-a": Decimal("1.0")}).extensions != spec_of({"x-a": "1.0"}).extensions
+    assert spec_of({"x-a": Decimal("1.0")}).extensions != spec_of({"x-a": 1}).extensions

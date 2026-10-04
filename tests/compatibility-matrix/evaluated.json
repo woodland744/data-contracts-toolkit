@@ -98,11 +98,29 @@
    "metadata": []
   },
   "d2": {
-   "decision": "review_required",
+   "decision": "incompatible",
    "findings": [
     [
      "/b",
      "pattern_changed",
+     null
+    ],
+    [
+     "/b",
+     "required_added",
+     {
+      "id": "a"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "d3": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/b",
+     "unsupported",
      null
     ]
    ],
@@ -306,7 +324,7 @@
    "findings": [
     [
      "/s",
-     "pattern_bounds_changed",
+     "pattern_undecidable",
      null
     ]
    ],
@@ -407,6 +425,59 @@
    ],
    "metadata": []
   },
+  "p1": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/note",
+     "pattern_undecidable",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "p2": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/c",
+     "enum_contracted",
+     {
+      "c": 1,
+      "id": "a"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "p3": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/x",
+     "enum_contracted",
+     {
+      "id": "a",
+      "x": 0.00025
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "p4": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/s",
+     "enum_contracted",
+     {
+      "id": "a",
+      "s": "\u011a"
+     }
+    ]
+   ],
+   "metadata": []
+  },
   "r1": {
    "decision": "review_required",
    "findings": [
@@ -419,8 +490,16 @@
    "metadata": []
   },
   "r2": {
-   "decision": "review_required",
+   "decision": "incompatible",
    "findings": [
+    [
+     "/x",
+     "kind_removed",
+     {
+      "id": "a",
+      "x": 0.5
+     }
+    ],
     [
      "/x",
      "type_changed",

@@ -1,5 +1,5 @@
 """The matrix report (R17): per change category, the fixtures and how many the evaluator decided as
-expected, with every mismatch listed (run in dev; `make matrix-report` writes it as evidence).
+expected, with every mismatch listed (run in dev; `make matrix-report` writes it under docs/evidence/raw/m4/).
 
 Usage: python scripts/matrix_report.py OUT.md
 """
@@ -38,7 +38,9 @@ def render(matrix, evaluate):
         lines.append(f"| {category} | {entry['rows']} | {entry['agree']} | {entry['rows'] - entry['agree']} | {counts} |")
     total = sum(e["rows"] for e in by_category.values())
     agree = sum(e["agree"] for e in by_category.values())
-    lines.append(f"| **total** | {total} | {agree} | {total - agree} |")
+    expected = {d: sum(e["expected"][d] for e in by_category.values()) for d in DECISIONS}
+    lines.append(f"| **total** | {total} | {agree} | {total - agree} | "
+                 + " | ".join(str(expected[d]) for d in DECISIONS) + " |")
     lines.append("")
     lines += [f"- {line}" for line in mismatches] or ["No row disagrees: every decision and finding is as expected."]
     return "\n".join(lines) + "\n"

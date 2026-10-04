@@ -11,12 +11,11 @@ Values are typed by their written form (KTD34): `int` and `decimal` are differen
 property admits them at all (an untyped, unconstrained property admits everything).
 """
 
-import json
 import math
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from . import subset
+from . import jsonout, subset
 from .parser import pointer
 
 SCALAR_KINDS = ("null", "boolean", "int", "decimal", "string")
@@ -71,8 +70,8 @@ class ObjectModel:
 
 
 def canonical(value):
-    """Canonical JSON text of a parsed value (sorted keys; Decimals as written), for equality checks."""
-    return json.dumps(value, sort_keys=True, ensure_ascii=True, separators=(",", ":"), default=str)
+    """Canonical JSON text of a parsed value (sorted keys, each number keeping its kind), for equality."""
+    return jsonout.dumps(value)
 
 
 def kind_of(value):
@@ -144,13 +143,15 @@ def _field(schema, path, defs):
         typed = frozenset(kind for name in names for kind in TYPE_KINDS[name])
         markers += [Marker(pointer(path + ["type"]), f"type: {name}") for name in names if name in ("object", "array")]
     members = None
-    if "enum" in values or "const" in values:
-        listed = values["enum"] if "enum" in values else [values["const"]]
-        keyword = "enum" if "enum" in values else "const"
+    for keyword in ("enum", "const"):  # with both, a value must satisfy both: their intersection
+        if keyword not in values:
+            continue
+        listed = values["enum"] if keyword == "enum" else [values["const"]]
         if any(kind_of(member) in ("object", "array") for member in listed):
             markers.append(Marker(pointer(path + [keyword]), f"{keyword}: non-scalar member"))
-        members = frozenset((kind_of(m), m) for m in listed if kind_of(m) in SCALAR_KINDS
-                            and (typed is None or kind_of(m) in typed))
+        found = frozenset((kind_of(m), m) for m in listed if kind_of(m) in SCALAR_KINDS
+                          and (typed is None or kind_of(m) in typed))
+        members = found if members is None else members & found
     if members is not None:
         kinds = frozenset(kind for kind, _ in members)
     else:

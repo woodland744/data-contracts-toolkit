@@ -9,35 +9,35 @@ from decimal import Decimal
 
 
 def dumps(value, indent=None):
-    return "".join(_encode(value, indent, 0))
+    parts = []
+    _encode(value, indent, 0, parts)
+    return "".join(parts)
 
 
-def _encode(value, indent, depth):
+def _encode(value, indent, depth, parts):
     if value is None or isinstance(value, (bool, str)):
-        yield json.dumps(value, ensure_ascii=True)
+        parts.append(json.dumps(value, ensure_ascii=True))
     elif isinstance(value, int):
-        yield str(value)
+        parts.append(str(value))
     elif isinstance(value, Decimal):
-        yield decimal_text(value)
-    elif isinstance(value, (list, tuple)):
-        yield from _container("[", "]", [_encode(item, indent, depth + 1) for item in value], indent, depth)
-    elif isinstance(value, dict):
-        items = [[json.dumps(key, ensure_ascii=True), ": " if indent is not None else ":",
-                  *_encode(item, indent, depth + 1)] for key, item in sorted(value.items())]
-        yield from _container("{", "}", items, indent, depth)
+        parts.append(decimal_text(value))
+    elif isinstance(value, (list, tuple, dict)):
+        is_dict = isinstance(value, dict)
+        items = sorted(value.items()) if is_dict else value
+        if not items:
+            parts.append("{}" if is_dict else "[]")
+            return
+        inner = "" if indent is None else "\n" + " " * (indent * (depth + 1))
+        parts.append("{" if is_dict else "[")
+        for index, item in enumerate(items):
+            parts.append(("," if index else "") + inner)
+            if is_dict:
+                parts.append(json.dumps(item[0], ensure_ascii=True) + (":" if indent is None else ": "))
+                item = item[1]
+            _encode(item, indent, depth + 1, parts)
+        parts.append(("" if indent is None else "\n" + " " * (indent * depth)) + ("}" if is_dict else "]"))
     else:
         raise TypeError(f"not JSON: {type(value).__name__}")
-
-
-def _container(open_, close, parts, indent, depth):
-    if not parts:
-        yield open_ + close
-        return
-    if indent is None:
-        yield open_ + ",".join("".join(part) for part in parts) + close
-        return
-    inner, outer = "\n" + " " * (indent * (depth + 1)), "\n" + " " * (indent * depth)
-    yield open_ + inner + ("," + inner).join("".join(part) for part in parts) + outer + close
 
 
 def decimal_text(value):

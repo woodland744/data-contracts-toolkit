@@ -81,7 +81,7 @@ def test_every_incompatible_row_but_the_unavailable_one_names_its_witness_key():
 
 def test_the_matrix_report_counts_expected_against_observed():
     report = matrix_report.render(MATRIX, evaluate_matrix.evaluate)
-    assert "| **total** | 53 | 53 | 0 |" in report
+    assert "| **total** | 58 | 58 | 0 | 17 | 24 | 17 |" in report
     assert "No row disagrees" in report
 
 
@@ -89,4 +89,15 @@ def test_a_planted_mismatch_shows_in_the_report():
     planted = copy.deepcopy(MATRIX)
     planted["rows"][0]["expected"]["decision"] = "incompatible"
     report = matrix_report.render(planted, evaluate_matrix.evaluate)
-    assert "| **total** | 53 | 52 | 1 |" in report and "a1: expected incompatible, observed compatible" in report
+    assert "| **total** | 58 | 57 | 1 |" in report and "a1: expected incompatible, observed compatible" in report
+
+
+def test_the_oracle_knows_the_evaluators_review_codes():
+    """The oracle writes the review codes out itself (it never imports the toolkit); the two must agree, or
+    a new review code would be taken for incompatible and its row skipped from the counterexample search."""
+    import ast
+    from data_contracts import compatibility
+    tree = ast.parse((REPO / "oracle" / "differential.py").read_bytes())
+    assigned = next(node.value for node in tree.body if isinstance(node, ast.Assign)
+                    and [t.id for t in node.targets] == ["REVIEW_CODES"])
+    assert set(ast.literal_eval(assigned.args[0])) == set(compatibility.REVIEW)

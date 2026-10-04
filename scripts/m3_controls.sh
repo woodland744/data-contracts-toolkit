@@ -154,14 +154,16 @@ control timeout-counted-as-valid src/data_contracts/payloads.py \
   'assert (report["decision"], report["exit"], report["deadlines"]) == ("review_required", 2, [500, 60000])'
 
 control killed-worker-reused src/data_contracts/payloads.py \
-  '                worker.kill()
+  '            if outcome is None:  # no answer in time: kill, and start a fresh worker for the next sample
+                worker.kill()
                 worker = None' \
-  '                worker.kill()' \
+  '            if outcome is None:  # no answer in time: kill, and start a fresh worker for the next sample
+                worker.kill()' \
   "$T::test_a_catastrophic_pattern_times_out_within_the_deadline" \
   'assert report is not None and report.get("rows") == [["a-slow.json", "", "sample_validation_timeout", "500"]], report'
 
 control total-deadline-ignored src/data_contracts/payloads.py \
-  '            wait = min(sample_s, left)' \
+  '            wait = min(sample_s, total_s - (time.monotonic() - started))' \
   '            wait = sample_s' \
   "$T::test_the_total_deadline_stops_the_run" \
   'assert report is not None and report.get("rows") == ['
@@ -171,6 +173,25 @@ control enum-compared-by-value src/data_contracts/payloads.py \
   '    return Draft202012Validator(schema)' \
   "$T::test_enum_and_const_are_typed_by_written_form[decimal-point]" \
   'assert (found == []) == matches, schema'
+
+# M3/M4 simplify review: a dead worker is replaced, any worker exception is an outcome, enum lookups are indexed
+control dead-worker-reused src/data_contracts/payloads.py \
+  '            if worker.dead:  # it stopped on this sample: a fresh one takes the rest' \
+  '            if False:  # it stopped on this sample: a fresh one takes the rest' \
+  "$T::test_a_worker_that_dies_is_replaced_for_the_remaining_samples" \
+  'assert rows(result) == [["a.json", "", "sample_validation_aborted", "worker_exit"]]'
+
+control worker-catches-only-recursion src/data_contracts/payloads.py \
+  '        except Exception as exc:  # noqa: BLE001' \
+  '        except (RecursionError, MemoryError) as exc:  # noqa: BLE001' \
+  "$T::test_any_worker_exception_is_an_aborted_sample_without_a_message" \
+  'assert result.findings[0].rule in ("error", "PatternError")'
+
+control enum-scanned-linearly src/data_contracts/payloads.py \
+  '        found = (type(instance), instance) in scalars' \
+  '        found = any(same_value(instance, member) for member in members)' \
+  "$T::test_a_50000_member_enum_against_2000_samples" \
+  'assert run_child(samples, timeout=30, schema=write_schema(tmp_path / "schema.json", wide)) == ("2000 2000", 0)'
 
 [ "$failures" -eq 0 ] || { echo "m3_controls: $failures control(s) did not fail as required" >&2; exit 1; }
 echo "m3_controls: passed (every mutation failed its guarding test at the assertion under test)"

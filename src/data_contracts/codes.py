@@ -4,11 +4,8 @@ from . import compatibility, envelope, parser, payloads, policies
 
 CODES_START = "<!-- error-codes:start (scripts/render_doc_tables.py) -->"
 CODES_END = "<!-- error-codes:end -->"
-REVIEW_EXIT = compatibility.EXIT_CODES["review_required"]
-
-
 def _sample_exit(code):
-    return payloads.FINDING_EXIT_CODE if code in payloads.INVALID_CODES else REVIEW_EXIT
+    return envelope.FINDING_EXIT_CODE if code in payloads.INVALID_CODES else envelope.REVIEW_EXIT_CODE
 
 
 # (kind, rules, exit code of a code); "-" for a finding that never changes the decision

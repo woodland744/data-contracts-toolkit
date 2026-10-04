@@ -21,7 +21,7 @@ control exclusive-not-normalised src/data_contracts/model.py \
   'assert compare(with_props(n=old), with_props(n=new)).decision == "compatible"'
 
 control witness-not-self-checked src/data_contracts/compatibility.py \
-  '        if not (self.old_validator.is_valid(payload) and not self.new_validator.is_valid(payload)):' \
+  '        if not (old_validator.is_valid(payload) and not new_validator.is_valid(payload)):' \
   '        if False:' \
   "$C::test_a_witness_that_fails_its_self_check_is_an_error" \
   'assert (result.decision, found(result)) == ("error", [("/c", "witness_inconsistent")])'
@@ -33,7 +33,7 @@ control type-change-not-review src/data_contracts/compatibility.py \
   'assert (result.decision, found(result)) == ("review_required", [("/amount_minor", "type_changed")])'
 
 control contradictions-ignored src/data_contracts/compatibility.py \
-  '    contradictions = [key for key in sorted(old.required) if not _domain(old, key).parts]' \
+  '    contradictions = [key for key in sorted(old.required) if not domain_of(old, key).parts]' \
   '    contradictions = []' \
   "$C::test_a_contradictory_old_schema_is_review_with_no_per_key_findings" \
   'assert (result.decision, found(result)) == ("review_required", [("/n", "contradictory_old")])'
@@ -46,9 +46,9 @@ control root-markers-ignored src/data_contracts/compatibility.py \
 
 control pattern-bounds-decided src/data_contracts/compatibility.py \
   '        if old.pattern is not None:
-            return "review", "pattern_bounds_changed"
-        length =' \
-  '        length =' \
+            return REVIEW_MARK, "pattern_undecidable"
+        length = old.min_len if' \
+  '        length = old.min_len if' \
   "$C::test_review_changes[pattern-with-bounds]" \
   'assert (result.decision, found(result)) == ("review_required", [("/s", code)])'
 
@@ -66,11 +66,56 @@ control evaluation-not-regenerated tests/compatibility-matrix/evaluated.json \
   "tests/compatibility/test_matrix.py::test_the_committed_evaluation_is_current" \
   'assert committed == evaluate_matrix.render(MATRIX)'
 
+# Soundness fixes from the simplify review (KTD37)
+control new-pattern-ignored src/data_contracts/compatibility.py \
+  '        if new.pattern is not None and new.pattern != old.pattern:' \
+  '        if False:' \
+  "$C::test_a_pattern_on_a_one_sided_key_is_never_compatible[open-object-gains-patterned-property]" \
+  'assert (result.decision, found(result)) == ("review_required", [(path, "pattern_undecidable")])'
+
+control const-ignored-beside-enum src/data_contracts/model.py \
+  '        members = found if members is None else members & found' \
+  '        members = found if members is None else members' \
+  "$C::test_enum_and_const_together_admit_only_their_intersection" \
+  'assert found(result) == [("/c", "enum_contracted")]'
+
+control decimal-interval-as-a-point src/data_contracts/compatibility.py \
+  '    if old.single_point():' \
+  '    if True:' \
+  "$C::test_a_decimal_interval_is_never_within_a_finite_enum" \
+  'assert found(result) == [("/x", "enum_contracted")]'
+
+control string-candidates-letters-only src/data_contracts/compatibility.py \
+  '    for index in range(len(new.values) + 1):' \
+  '    for index in range(min(26, len(new.values) + 1)):' \
+  "$C::test_short_strings_are_never_within_a_letter_enum" \
+  'assert found(result) == [("/s", "enum_contracted")]'
+
+control extensions-compared-as-strings src/data_contracts/model.py \
+  '    return jsonout.dumps(value)' \
+  '    return jsonout.dumps(str(value))' \
+  "$C::test_an_extension_value_changing_kind_is_review" \
+  'assert found(result) == [("/s", "extension_changed")]'
+
+control review-hides-break src/data_contracts/compatibility.py \
+  '        findings += [CompatFinding(path(key), code) for code in review]' \
+  '        findings += [CompatFinding(path(key), code) for code in review]
+        if review:
+            continue' \
+  "$C::test_a_known_break_is_reported_beside_a_review_of_the_same_key" \
+  'assert result.decision == "incompatible"'
+
+clone_control walk-skips-lookalikes oracle/manifest.py \
+  '    return path in SKIP or path.startswith(tuple(top + "/" for top in SKIP))' \
+  '    return path.startswith(SKIP)' \
+  'FAIL: a src/ module under /sysdata' \
+  bash tests/infra/test_oracle_isolation.sh
+
 # Planted evaluator errors (U9): the evaluator in the clone is mutated, evaluated.json is regenerated
 # there, and the isolated oracle (the clone's compose file mounts the clone's matrix) must report each
 # error at its key.
 clone_control planted-enum-contraction-compatible src/data_contracts/compatibility.py \
-  '        return (reason, missing[0]) if missing else None' \
+  '        return (reason, min(missing, key=_order)) if missing else None' \
   '        return None' \
   'h1: counterexample at /c (evaluator said compatible)' \
   "${EVALUATE_THEN_ORACLE[@]}"
@@ -95,7 +140,7 @@ clone_control walk-ignores-unknown-files oracle/check.py \
   bash tests/infra/test_oracle_isolation.sh
 
 clone_control walk-ignores-changed-content oracle/check.py \
-  '        elif not matches(path, expected):' \
+  '        elif not manifest.matches(path, expected):' \
   '        elif False:' \
   'FAIL: an image file replaced by a src/ module' \
   bash tests/infra/test_oracle_isolation.sh
@@ -104,11 +149,11 @@ clone_control walk-allows-anything-in-oracle oracle/check.py \
   '    return [f"unexpected_in_oracle {path}"]
 
 
-def names():' \
+def main():' \
   '    return []
 
 
-def names():' \
+def main():' \
   'FAIL: a src/ module renamed inside /oracle' \
   bash tests/infra/test_oracle_isolation.sh
 

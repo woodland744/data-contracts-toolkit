@@ -31,6 +31,10 @@ MATRIX = "/oracle/matrix/matrix.json"
 EVALUATED = "/oracle/matrix/evaluated.json"
 RANDOM_PAYLOADS = 25
 EXTRA_KEYS = ("note", "zz_extra")
+# The evaluator's review codes, written out again here (tests/compatibility/test_matrix.py compares the two
+# texts, so the oracle stays independent of the toolkit's code).
+REVIEW_CODES = frozenset({"unsupported", "type_changed", "pattern_changed", "format_changed", "extension_changed",
+                          "deprecated_changed", "pattern_undecidable", "contradictory_old"})
 
 
 def same(a, b):
@@ -70,8 +74,10 @@ def subschemas(schema):
 
 
 def pool(*schemas, samples=()):
-    """Values to try: from every enum, const, bound and length in the schemas, plus a few of each kind."""
-    values = [0, 1, -1, 2, Decimal("0.5"), Decimal("-0.5"), Decimal("1.0"), "", "a", "abc", True, False, None, {}, []]
+    """Values to try: from every enum, const, bound and length in the schemas (strings of each bound length
+    in ASCII and beyond, decimals between every two adjacent numeric points), plus a few of each kind."""
+    values = [0, 1, -1, 2, Decimal("0.5"), Decimal("-0.5"), Decimal("1.0"), "", "a", "abc", "A", "0", " ",
+              chr(0xE9), chr(0x1F600), True, False, None, {}, []]
     for schema in schemas:
         for sub in subschemas(schema):
             values += list(sub.get("enum") or [])
@@ -85,9 +91,11 @@ def pool(*schemas, samples=()):
                                Decimal(bound) - Decimal("0.001"), Decimal(f"{int(bound)}.0")]
             for key in ("minLength", "maxLength"):
                 if key in sub:
-                    values += ["a" * max(0, sub[key] + delta) for delta in (-1, 0, 1)]
+                    values += [char * max(0, sub[key] + delta) for delta in (-1, 0, 1) for char in ("a", chr(0x100))]
     for sample in samples:
         values += [v for v in sample.values()] if isinstance(sample, dict) else []
+    numbers = sorted({Decimal(v) for v in values if isinstance(v, (int, Decimal)) and not isinstance(v, bool)})
+    values += [(a + b) / 2 for a, b in zip(numbers, numbers[1:])]
     unique = []
     for value in values:
         if not any(same(value, seen) for seen in unique):
@@ -157,17 +165,20 @@ def check(matrix, evaluated, seeds):
         envelope = row["level"] == "envelope"
         old, new = (row["old"]["schema"], row["new"]["schema"]) if envelope else (row["old"], row["new"])
         structural = decided["findings"]
-        for _path, _code, witness in structural:
+        old_v, new_v = Strict(old), Strict(new)
+        for path, _code, witness in structural:
             if witness is not None:
                 summary["witnesses_checked"] += 1
-                if not (Strict(old).is_valid(witness) and not Strict(new).is_valid(witness)):
-                    problems.append(f"{row['id']}: witness_rejected at {_path}")
+                if not (old_v.is_valid(witness) and not new_v.is_valid(witness)):
+                    problems.append(f"{row['id']}: witness_rejected at {path}")
         structural_decision = _structural_decision(structural)
         if structural_decision != "compatible" and row["expected"]["decision"] != "compatible":
             summary["skipped"] += 1
             continue
         tried, found = counterexamples(old, new, row.get("samples", []), seeds)
         summary["compatible_checked"] += 1
+        if tried == 0:
+            problems.append(f"{row['id']}: no old-valid payload generated; the row is not checked (add samples)")
         summary["payloads"] += tried
         for key in sorted({key for key, _ in found}):
             who = "evaluator" if structural_decision == "compatible" else "matrix"
@@ -179,11 +190,9 @@ def _structural_decision(findings):
     codes = {code for _, code, _ in findings}
     if "witness_inconsistent" in codes:
         return "error"
-    review = {"unsupported", "type_changed", "pattern_changed", "format_changed", "extension_changed",
-              "deprecated_changed", "pattern_bounds_changed", "contradictory_old"}
-    if codes - review - {"witness_unavailable"}:
+    if codes - REVIEW_CODES - {"witness_unavailable"}:
         return "incompatible"
-    return "review_required" if codes & review else "compatible"
+    return "review_required" if codes & REVIEW_CODES else "compatible"
 
 
 def parse_seeds(text):

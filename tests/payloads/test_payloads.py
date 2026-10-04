@@ -547,3 +547,65 @@ def test_the_worker_sends_back_only_the_sample_and_its_outcome(tmp_path, schema)
         worker.close()
     assert answer == [("/amount_minor", "sample_invalid", "type", None)]
     assert all(isinstance(item, (str, type(None))) for row in answer for item in row)
+
+
+class _FakeWorker:
+    """Stands in for the validation process: the first instance dies on its first sample."""
+    made = []
+
+    def __init__(self, schema, policy, verbose):
+        self.dead, self.index = False, len(_FakeWorker.made)
+        _FakeWorker.made.append(self)
+
+    def check(self, sample, path, regular, wait):
+        if self.index == 0:
+            self.dead = True
+            return [("", "sample_validation_aborted", "worker_exit", None)]
+        return []
+
+    def kill(self):
+        pass
+
+    def close(self):
+        pass
+
+
+def test_a_worker_that_dies_is_replaced_for_the_remaining_samples(tmp_path, monkeypatch, schema):
+    _FakeWorker.made = []
+    monkeypatch.setattr(payloads, "_Worker", _FakeWorker)
+    for name in ("a.json", "b.json", "c.json"):
+        shutil.copy(SAMPLES / "created.json", tmp_path / name)
+    result = payloads.check_samples(schema, tmp_path)
+    assert rows(result) == [["a.json", "", "sample_validation_aborted", "worker_exit"]]
+    assert len(_FakeWorker.made) == 2
+
+
+def test_any_worker_exception_is_an_aborted_sample_without_a_message(tmp_path):
+    """A pattern Python's re cannot compile (the envelope checks refuse it; this calls the worker directly)."""
+    samples = tmp_path / "samples"
+    samples.mkdir()
+    (samples / "a.json").write_bytes(b'{"s": "x"}')
+    (samples / "b.json").write_bytes(b'{"t": 1}')
+    broken = {"type": "object", "properties": {"s": {"type": "string", "pattern": "("}}}
+    result = payloads.check_samples(broken, samples)
+    assert [(f.sample, f.code) for f in result.findings] == [("a.json", "sample_validation_aborted")]
+    assert result.findings[0].rule in ("error", "PatternError")
+
+
+def test_a_worker_starts_at_the_lowest_memory_cap(tmp_path, schema):
+    shutil.copy(SAMPLES / "wrong-type.json", tmp_path / "w.json")
+    lowest = envelope.VALIDATION_BOUNDS["worker_memory_mib"][0]
+    policy = envelope.Policy(1, ("public",), 1, 10, parser.DEFAULT_LIMITS,
+                             envelope.Validation(worker_memory_mib=lowest))
+    assert rows(payloads.check_samples(schema, tmp_path, policy)) == [["w.json", "/amount_minor", "sample_invalid", "type"]]
+
+
+def test_a_50000_member_enum_against_2000_samples(tmp_path):
+    """Strict enum membership is an index lookup, not a scan of every member per value."""
+    members = [f"m{index:05d}" for index in range(50_000)]
+    samples = tmp_path / "samples"
+    samples.mkdir()
+    for index in range(2_000):
+        (samples / f"s{index:04d}.json").write_bytes(json.dumps({"e": "absent", "f": members[index]}).encode())
+    wide = {"type": "object", "properties": {"e": {"enum": members}, "f": {"enum": members}}}
+    assert run_child(samples, timeout=30, schema=write_schema(tmp_path / "schema.json", wide)) == ("2000 2000", 0)

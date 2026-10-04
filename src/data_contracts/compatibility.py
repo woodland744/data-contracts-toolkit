@@ -1,4 +1,4 @@
-"""The compatibility evaluator, old producer to new consumer (R8, R10-R12; KTD5-KTD7, KTD35).
+"""The compatibility evaluator, old producer to new consumer (R8, R10-R12; KTD5-KTD7, KTD35, KTD37).
 
 compare_schemas(old, new, samples) decides whether every payload valid under the old schema is valid
 under the new one. It works per key K: every property either side declares or requires, plus "*"
@@ -9,15 +9,17 @@ no cross-field keywords, so this is exactly L(old) within L(new).
 
 Each domain is a set per value kind (KTD34: int and decimal differ): enum members, an integer
 interval (exclusive and decimal bounds normalised), a decimal interval with inclusivity, a string
-length interval (with an unchanged pattern), or an opaque object or array. Containment is decided
-exactly. A failing key gets a witness: a whole payload, valid under old and invalid under new, built
-from the samples or from minimal values and always checked with the strict validator before it is
-reported (KTD7). When no payload can be built, the finding says witness_unavailable; a constructed
-witness that fails the check is an error (witness_inconsistent).
+length interval with its pattern, or an opaque object or array. Containment is decided exactly: a
+key is compatible only on a proof, never because no counterexample came to mind. Where a pattern makes
+containment undecidable the key is review (pattern_undecidable). A failing key gets a witness: a whole
+payload, valid under old and invalid under new, built from the samples or from minimal values and
+always checked with the strict validator before it is reported (KTD7). When no payload can be built,
+the finding says witness_unavailable; a constructed witness that fails the check is an error.
 
-Review instead of a decision: a marker on either side (an unsupported construct), any change of a
-declared type (R12), pattern, format, extension or `deprecated`, a pattern whose length bounds
-tighten, and a contradictory old schema (a required key that no value can satisfy).
+Review besides or instead of a decision: a marker on either side (an unsupported construct: the key, or
+with a root marker the whole comparison, is review only), a change of a declared type (R12), pattern,
+format, extension or `deprecated` (reported beside any break the same key shows), and a contradictory
+old schema (a required key that no value can satisfy).
 """
 
 import itertools
@@ -26,8 +28,9 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from . import model, payloads, policies
+from .envelope import FINDING_EXIT_CODE, REVIEW_EXIT_CODE
 from .model import ANY, FieldSpec
-from .parser import pointer
+from .parser import EXIT_CODE, pointer
 
 UNKNOWN = object()  # the key standing for every undeclared name
 UNKNOWN_PATH = "/*"
@@ -37,13 +40,14 @@ NOTHING = FieldSpec(kinds=frozenset())
 WITNESS_KINDS = ("int", "decimal", "string", "boolean", "null", "object", "array")
 PICK_KINDS = ("string", "int", "decimal", "boolean", "null", "object", "array")
 MAX_WITNESS_LENGTH = 100_000
-EXIT_CODES = {"compatible": 0, "incompatible": 1, "review_required": 2, "error": 3}
+EXIT_CODES = {"compatible": 0, "incompatible": FINDING_EXIT_CODE, "review_required": REVIEW_EXIT_CODE,
+              "error": EXIT_CODE}
 ORDER = ("compatible", "review_required", "incompatible", "error")
 
 INCOMPATIBLE = ("required_added", "field_removed", "open_value_excluded", "unknown_field_excluded", "kind_removed",
                 "enum_contracted", "bound_tightened")
 REVIEW = ("unsupported", "type_changed", "pattern_changed", "format_changed", "extension_changed",
-          "deprecated_changed", "pattern_bounds_changed", "contradictory_old")
+          "deprecated_changed", "pattern_undecidable", "contradictory_old")
 COMPAT_RULES = {
     "required_added": "the new schema requires a field an old payload may omit",
     "field_removed": "an old payload may hold this field; the new schema no longer accepts it",
@@ -58,7 +62,8 @@ COMPAT_RULES = {
     "format_changed": "the format changed",
     "extension_changed": "an x-* extension changed (the rule names it)",
     "deprecated_changed": "the deprecated flag changed",
-    "pattern_bounds_changed": "length bounds tightened under a pattern; the effect cannot be decided",
+    "pattern_undecidable": "a pattern takes part in a containment the evaluator cannot decide (a new or different "
+                           "pattern, tighter length bounds under a pattern, or patterned strings against an enum)",
     "contradictory_old": "no value satisfies this required field in the old schema, so no old payload exists",
     "witness_unavailable": "no full old-valid payload could be built (for example a required patterned field "
                            "without a sample); the decision stands",
@@ -106,8 +111,7 @@ class ContractComparison:
 
     @property
     def decision(self):
-        reviews = ["review_required" for f in self.metadata if f.severity == "review_required"]
-        return worst([self.structural.decision, *reviews])
+        return worst([self.structural.decision, *(f.severity for f in self.metadata if f.severity in ORDER)])
 
     @property
     def exit_code(self):
@@ -163,6 +167,9 @@ class DecRange:
             return False
         return self.low > self.high or (self.low == self.high and not (self.low_in and self.high_in))
 
+    def single_point(self):
+        return self.low is not None and self.low == self.high and self.low_in and self.high_in
+
 
 @dataclass(frozen=True)
 class StrRange:
@@ -196,81 +203,84 @@ class Domain:
         return part is not None and part.contains(value)
 
 
+def _range(spec, kind):
+    """The interval a spec's bounds give one kind, or None for a kind without bounds."""
+    if kind == "int":
+        return IntRange(*model.integer_bounds(spec))
+    if kind == "decimal":
+        return DecRange(*model.decimal_bounds(spec))
+    if kind == "string":
+        return StrRange(spec.min_length or 0, spec.max_length, spec.pattern)
+    return None
+
+
 def domain(spec, absent):
     """The values (and absence) a key admits under one schema."""
     spec = ANY if spec is True else NOTHING if spec is False else spec
+    members = {}
+    for kind, value in spec.enum or ():
+        members.setdefault(kind, []).append(value)
     parts = {}
     for kind in spec.kinds:
-        part = _part(spec, kind)
+        bounds = _range(spec, kind)
+        if spec.enum is not None:
+            values = frozenset(v for v in members.get(kind, ()) if bounds is None or bounds.contains(v))
+            part = Members(values) if values else None
+        elif kind == "null":
+            part = Members(frozenset({None}))
+        elif kind == "boolean":
+            part = Members(frozenset({True, False}))
+        elif bounds is not None:
+            part = None if bounds.empty() else bounds
+        else:
+            part = Opaque(kind)
         if part is not None:
             parts[kind] = part
     return Domain(absent, parts)
 
 
-def _part(spec, kind):
-    if spec.enum is not None:
-        values = frozenset(v for k, v in spec.enum if k == kind and _member_passes(spec, kind, v))
-        return Members(values) if values else None
-    if kind == "null":
-        return Members(frozenset({None}))
-    if kind == "boolean":
-        return Members(frozenset({True, False}))
-    if kind == "int":
-        part = IntRange(*model.integer_bounds(spec))
-    elif kind == "decimal":
-        part = DecRange(*model.decimal_bounds(spec))
-    elif kind == "string":
-        part = StrRange(spec.min_length or 0, spec.max_length, spec.pattern)
-    else:
-        return Opaque(kind)
-    return None if part.empty() else part
-
-
-def _member_passes(spec, kind, value):
-    if kind == "int":
-        return IntRange(*model.integer_bounds(spec)).contains(value)
-    if kind == "decimal":
-        return DecRange(*model.decimal_bounds(spec)).contains(value)
-    if kind == "string":
-        return StrRange(spec.min_length or 0, spec.max_length, spec.pattern).contains(value)
-    return True
-
-
 # --- containment and witnesses ---
 
+REVIEW_MARK = "review"
+
+
 def first_failure(old, new):
-    """None when old is within new; else (reason, witness value, or UNAVAILABLE), or ("review", code)."""
+    """None when old is within new; else (reason, witness value or UNAVAILABLE) for the first kind that
+    breaks, or (REVIEW_MARK, code) when no kind breaks but one is undecidable."""
     if old.absent and not new.absent:
         return "required_added", ABSENT
+    review = None
     for kind in WITNESS_KINDS:
         if kind not in old.parts:
             continue
-        failure = _part_failure(old.parts[kind], new.parts.get(kind), kind)
-        if failure is not None:
+        failure = _part_failure(old.parts[kind], new.parts.get(kind))
+        if failure is None:
+            continue
+        if failure[0] != REVIEW_MARK:
             return failure
-    return None
+        review = review or failure
+    return review
 
 
-def _part_failure(old, new, kind):
+def _part_failure(old, new):
     if new is None:
         return "kind_removed", pick(old)
     if isinstance(old, Opaque):
         return None
     reason = "enum_contracted" if isinstance(new, Members) else "bound_tightened"
     if isinstance(old, Members):
-        missing = sorted((v for v in old.values if not new.contains(v)), key=_order)
-        return (reason, missing[0]) if missing else None
+        missing = [v for v in old.values if not new.contains(v)]
+        return (reason, min(missing, key=_order)) if missing else None
     if isinstance(old, StrRange):
         return _string_failure(old, new, reason)
-    contained = _range_within(old, new) if not isinstance(new, Members) else False
-    if contained:
+    if isinstance(new, Members):
+        return _range_vs_members(old, new, reason)
+    if _range_within(old, new):
         return None
-    for value in _candidates(old, new, kind):
+    for value in _boundary_candidates(old, new):
         if old.contains(value) and not new.contains(value):
             return reason, value
-    if isinstance(new, Members) and isinstance(old, IntRange) and old.low is not None and old.high is not None:
-        return None  # a finite integer range all of whose values are members
-    return (reason, UNAVAILABLE) if not isinstance(new, Members) else None
+    return reason, UNAVAILABLE
 
 
 def _range_within(old, new):
@@ -284,68 +294,80 @@ def _range_within(old, new):
     return low_ok and high_ok
 
 
-def _candidates(old, new, kind):
-    """Values to try as a witness, the old boundaries first: exact for the decisions above, and complete
-    for intervals (each excluded region touches a boundary or lies beyond a new bound)."""
-    if kind == "int":
-        points = [old.low, old.high]
-        if isinstance(new, IntRange):
-            points += [None if new.low is None else new.low - 1, None if new.high is None else new.high + 1]
-        else:
-            start = old.low if old.low is not None else (old.high - len(new.values) if old.high is not None else 0)
-            points += list(range(start, start + len(new.values) + 1))
+def _boundary_candidates(old, new):
+    """The old boundaries, then one past each new bound: each region old admits and new does not touches
+    one of these (for decimals, also the midpoints between the bounds)."""
+    if isinstance(old, IntRange):
+        points = [old.low, old.high, None if new.low is None else new.low - 1, None if new.high is None else new.high + 1]
         return [p for p in points if p is not None]
-    half = Decimal("0.5")
-    bounds = [b for b in (old.low, old.high, getattr(new, "low", None), getattr(new, "high", None)) if b is not None]
-    points = [old.low, old.high]
-    for b in bounds:
-        points += [b - half, b + half, b - Decimal("0.001"), b + Decimal("0.001")]
+    bounds = [b for b in (old.low, old.high, new.low, new.high) if b is not None]
+    points = [old.low, old.high, *(b + d for b in bounds for d in (Decimal("-0.5"), Decimal("0.5")))]
     points += [(a + b) / 2 for a, b in itertools.combinations(bounds, 2)]
-    points += [Decimal("0.5"), Decimal("-0.5")]
-    if isinstance(new, Members):
-        points += [m + Decimal("0.001") for m in new.values]
     return [_decimal_literal(p) for p in points if p is not None]
+
+
+def _range_vs_members(old, new, reason):
+    """An interval against a finite member set: decided exactly."""
+    if isinstance(old, IntRange):
+        if old.low is not None and old.high is not None and old.high - old.low + 1 <= len(new.values):
+            missing = next((v for v in range(old.low, old.high + 1) if v not in new.values), None)
+            return None if missing is None else (reason, missing)
+        start = old.low if old.low is not None else (old.high - len(new.values) if old.high is not None else 0)
+        return reason, next(v for v in range(start, start + len(new.values) + 1) if v not in new.values)
+    if old.single_point():
+        return None if old.low in new.values else (reason, _decimal_literal(old.low))
+    # a decimal interval of more than one point is infinite: it is never within a finite set
+    inside = sorted({m for m in new.values if old.contains(m)} | {b for b in (old.low, old.high) if b is not None})
+    candidates = list(inside) + [(a + b) / 2 for a, b in zip(inside, inside[1:])]
+    candidates += [inside[0] - 1] if old.low is None and inside else []
+    candidates += [inside[-1] + 1] if old.high is None and inside else []
+    candidates += [] if inside else [Decimal("0.5")]
+    for value in candidates:
+        if old.contains(value) and value not in new.values:
+            return reason, _decimal_literal(value)
+    return reason, UNAVAILABLE
 
 
 def _string_failure(old, new, reason):
     if isinstance(new, StrRange):
+        if new.pattern is not None and new.pattern != old.pattern:
+            return REVIEW_MARK, "pattern_undecidable"
         if old.min_len >= new.min_len and (new.max_len is None or (old.max_len is not None and old.max_len <= new.max_len)):
-            return None
+            return None  # old's pattern (if any) only narrows old further
         if old.pattern is not None:
-            return "review", "pattern_bounds_changed"
+            return REVIEW_MARK, "pattern_undecidable"
         length = old.min_len if old.min_len < new.min_len else (
             old.max_len if old.max_len is not None else new.max_len + 1)
         return reason, ("a" * length if length <= MAX_WITNESS_LENGTH else UNAVAILABLE)
     if old.pattern is not None:
-        return "review", "pattern_bounds_changed"
+        return REVIEW_MARK, "pattern_undecidable"
     if old.max_len == 0:
         return None if "" in new.values else (reason, "")
-    for length in itertools.count(old.min_len):
-        if length > MAX_WITNESS_LENGTH or (old.max_len is not None and length > old.max_len):
-            return None
-        for letter in "abcdefghijklmnopqrstuvwxyz":
-            if letter * length not in new.values:
-                return reason, letter * length
-    return None
+    # strings of any length >= 1 are infinitely many: never within a finite set
+    length = max(old.min_len, 1)
+    if length > MAX_WITNESS_LENGTH:
+        return reason, UNAVAILABLE
+    for index in range(len(new.values) + 1):
+        candidate = (chr(ord("a") + index) if index < 26 else chr(0x100 + index)) * length
+        if candidate not in new.values:
+            return reason, candidate
+    return reason, UNAVAILABLE
 
 
 def pick(part):
     """A value of the part, preferring small ones; UNAVAILABLE when none can be built (a pattern)."""
     if isinstance(part, Members):
-        return sorted(part.values, key=_order)[0]
+        return min(part.values, key=_order)
     if isinstance(part, IntRange):
-        for value in (0, part.low, part.high):
-            if value is not None and part.contains(value):
-                return value
+        return next(v for v in (0, part.low, part.high) if v is not None and part.contains(v))
     if isinstance(part, DecRange):
-        for value in _candidates(part, DecRange(), "decimal") + [Decimal("0.5")]:
-            if part.contains(value):
-                return value
+        bounds = [b for b in (part.low, part.high) if b is not None]
+        candidates = [Decimal("0.5"), *(b + d for b in bounds for d in (Decimal("0.5"), Decimal("-0.5"))), *bounds]
+        candidates += [(bounds[0] + bounds[1]) / 2] if len(bounds) == 2 else []
+        return next((_decimal_literal(v) for v in candidates if part.contains(v)), UNAVAILABLE)
     if isinstance(part, StrRange):
         return UNAVAILABLE if part.pattern is not None or part.min_len > MAX_WITNESS_LENGTH else "a" * part.min_len
-    if isinstance(part, Opaque):
-        return {} if part.kind == "object" else []
-    return UNAVAILABLE
+    return {} if part.kind == "object" else []
 
 
 def _order(value):
@@ -366,11 +388,6 @@ def _spec(object_model, key):
     if key is not UNKNOWN and key in object_model.properties:
         return object_model.properties[key]
     return object_model.additional
-
-
-def _domain(object_model, key):
-    absent = key is UNKNOWN or key not in object_model.required
-    return domain(_spec(object_model, key), absent)
 
 
 def _review(old, new):
@@ -396,31 +413,43 @@ def compare_schemas(old_schema, new_schema, samples=()):
     findings = [CompatFinding("", "extension_changed", name)
                 for name in sorted({k for k, _ in set(old.extensions) ^ set(new.extensions)})]
     keys = sorted(set(old.properties) | set(new.properties) | old.required | new.required)
-    paths = {key: pointer([(key, ordinal)]) for ordinal, key in enumerate(keys, 1)}
-    paths[UNKNOWN] = UNKNOWN_PATH
-    contradictions = [key for key in sorted(old.required) if not _domain(old, key).parts]
+    ordinals = {key: ordinal for ordinal, key in enumerate(keys, 1)}
+
+    def path(key):
+        return UNKNOWN_PATH if key is UNKNOWN else pointer([(key, ordinals[key])])
+
+    domains = {}
+
+    def domain_of(side, key):
+        if (id(side), key) not in domains:
+            absent = key is UNKNOWN or key not in side.required
+            domains[id(side), key] = domain(_spec(side, key), absent)
+        return domains[id(side), key]
+
+    contradictions = [key for key in sorted(old.required) if not domain_of(old, key).parts]
     if contradictions:
-        return CompatResult(tuple(sorted(findings + [CompatFinding(paths[k], "contradictory_old") for k in contradictions])))
-    context = _Witnesses(old, old_schema, new_schema, new, samples)
+        return CompatResult(tuple(sorted(findings + [CompatFinding(path(k), "contradictory_old") for k in contradictions])))
+    witnesses = _Witnesses(old, old_schema, new_schema, new, samples, domain_of)
     for key in keys + [UNKNOWN]:
         old_spec, new_spec = _spec(old, key), _spec(new, key)
         markers = [m for spec in (old_spec, new_spec) if isinstance(spec, FieldSpec) for m in spec.markers]
         if markers:
-            findings += [CompatFinding(paths[key], "unsupported", m.path) for m in sorted(set(markers))]
+            findings += [CompatFinding(path(key), "unsupported", m.path) for m in sorted(set(markers))]
             continue
-        review = _review(old_spec, new_spec) if key is not UNKNOWN and key in old.properties and key in new.properties \
-            else _review(old_spec, new_spec) if key is UNKNOWN else []
-        if review:
-            findings += [CompatFinding(paths[key], code) for code in review]
-            continue
-        failure = first_failure(_domain(old, key), _domain(new, key))
+        declared_on_both = key is UNKNOWN or (key in old.properties and key in new.properties)
+        review = _review(old_spec, new_spec) if declared_on_both else []
+        findings += [CompatFinding(path(key), code) for code in review]
+        if old_spec == new_spec and (key is UNKNOWN or key in old.required or key not in new.required):
+            continue  # the same values on both sides, and absence no less allowed
+        failure = first_failure(domain_of(old, key), domain_of(new, key))
         if failure is None:
             continue
         reason, value = failure
-        if reason == "review":
-            findings.append(CompatFinding(paths[key], value))
+        if reason == REVIEW_MARK:
+            if not (value == "pattern_undecidable" and "pattern_changed" in review):
+                findings.append(CompatFinding(path(key), value))
             continue
-        findings += context.finding(paths[key], key, _refine(reason, key, old, new), value)
+        findings += witnesses.finding(path(key), key, _refine(reason, key, old, new), value)
     return CompatResult(tuple(sorted(findings)))
 
 
@@ -437,47 +466,57 @@ def _refine(reason, key, old, new):
 
 
 class _Witnesses:
-    """Builds and checks witnesses: a whole payload, valid under old, invalid under new."""
+    """Builds and checks witnesses: a whole payload, valid under old, invalid under new. The values of the
+    old required keys are chosen once (the first sample value in the old domain, else a minimal value)."""
 
-    def __init__(self, old, old_schema, new_schema, new, samples):
-        self.old, self.samples = old, [s for s in samples if isinstance(s, dict)]
-        self.old_validator, self.new_validator = payloads.validator_for(old_schema), payloads.validator_for(new_schema)
+    def __init__(self, old, old_schema, new_schema, new, samples, domain_of):
+        self.old, self.old_schema, self.new_schema = old, old_schema, new_schema
+        self.samples = [s for s in samples if isinstance(s, dict)]
+        self.domain_of = domain_of
         self.declared = set(old.properties) | set(new.properties)
+        self._base = self._unavailable = self._validators = None
 
     def finding(self, path, key, code, value):
         payload = self._payload(key, value)
         if payload is UNAVAILABLE:
             return [CompatFinding(path, code), CompatFinding(path, "witness_unavailable")]
-        if not (self.old_validator.is_valid(payload) and not self.new_validator.is_valid(payload)):
+        if self._validators is None:
+            self._validators = payloads.validator_for(self.old_schema), payloads.validator_for(self.new_schema)
+        old_validator, new_validator = self._validators
+        if not (old_validator.is_valid(payload) and not new_validator.is_valid(payload)):
             return [CompatFinding(path, "witness_inconsistent")]
         return [CompatFinding(path, code, witness=payload)]
 
     def _payload(self, key, value):
         if value is UNAVAILABLE:
             return UNAVAILABLE
-        base = {}
-        for name in sorted(self.old.required):
-            if name == key:
-                continue
-            chosen = self._value(name)
-            if chosen is UNAVAILABLE:
-                return UNAVAILABLE
-            base[name] = chosen
+        if self._base is None:
+            self._choose()
+        if self._unavailable - {key}:
+            return UNAVAILABLE
+        base = {name: chosen for name, chosen in self._base.items() if name != key}
         if value is ABSENT:
             return base
         return _place(base, self._name(key), value)
 
-    def _value(self, name):
-        old_domain = _domain(self.old, name)
-        for sample in self.samples:
-            if name in sample and old_domain.contains(sample[name]):
-                return sample[name]
-        for kind in PICK_KINDS:
-            if kind in old_domain.parts:
-                chosen = pick(old_domain.parts[kind])
-                if chosen is not UNAVAILABLE:
-                    return chosen
-        return UNAVAILABLE
+    def _choose(self):
+        names = sorted(self.old.required)
+        self._base, open_names = {}, set(names)
+        for sample in self.samples:  # one pass: the first sample value inside the old domain, per name
+            for name in [n for n in open_names if n in sample]:
+                if self.domain_of(self.old, name).contains(sample[name]):
+                    self._base[name] = sample[name]
+                    open_names.discard(name)
+        self._unavailable = set()
+        for name in sorted(open_names):
+            parts = self.domain_of(self.old, name).parts
+            chosen = next((v for v in (pick(parts[k]) for k in PICK_KINDS if k in parts) if v is not UNAVAILABLE),
+                          UNAVAILABLE)
+            if chosen is UNAVAILABLE:
+                self._unavailable.add(name)
+            else:
+                self._base[name] = chosen
+        self._base = {name: self._base[name] for name in names if name in self._base}
 
     def _name(self, key):
         if key is not UNKNOWN:

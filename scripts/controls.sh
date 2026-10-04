@@ -68,14 +68,14 @@ control() {
   verdict "$name" "$hit" "$expected" "$status" "$out/$name.txt"
 }
 
-# host_control NAME FILE OLD NEW EXPECTED_TEXT CMD...: CMD runs on the host with ERREXIT_SOURCE
-# pointing at the mutated clone, and must exit nonzero with EXPECTED_TEXT in its output
-host_control() {
+# run_control NAME FILE OLD NEW EXPECTED_TEXT CMD...: mutate, run CMD (output to $out/NAME.txt), and require
+# a nonzero exit with EXPECTED_TEXT in the output
+run_control() {
   local name=$1 file=$2 old=$3 new=$4 expected=$5 status hit=no
   shift 5
   mutate "$file" "$old" "$new"
   set +e
-  ERREXIT_SOURCE="$scratch/repo" "$@" > "$out/$name.txt" 2>&1
+  "$@" > "$out/$name.txt" 2>&1
   status=$?
   set -e
   if [ "$status" -ne 0 ] && grep -qF -- "$expected" "$out/$name.txt"; then
@@ -84,18 +84,18 @@ host_control() {
   verdict "$name" "$hit" "$expected" "$status" "$out/$name.txt"
 }
 
-# clone_control NAME FILE OLD NEW EXPECTED_TEXT CMD...: CMD runs inside the mutated clone (with its own
-# compose file, so its oracle/ and matrix are the ones mounted) and must exit nonzero with EXPECTED_TEXT
-clone_control() {
-  local name=$1 file=$2 old=$3 new=$4 expected=$5 status hit=no
+# host_control NAME FILE OLD NEW EXPECTED_TEXT CMD...: CMD runs on the host with ERREXIT_SOURCE pointing at
+# the mutated clone
+host_control() {
+  local name=$1 file=$2 old=$3 new=$4 expected=$5
   shift 5
-  mutate "$file" "$old" "$new"
-  set +e
-  (cd "$scratch/repo" && "$@") > "$out/$name.txt" 2>&1
-  status=$?
-  set -e
-  if [ "$status" -ne 0 ] && grep -qF -- "$expected" "$out/$name.txt"; then
-    hit=yes
-  fi
-  verdict "$name" "$hit" "$expected" "$status" "$out/$name.txt"
+  run_control "$name" "$file" "$old" "$new" "$expected" env ERREXIT_SOURCE="$scratch/repo" "$@"
+}
+
+# clone_control NAME FILE OLD NEW EXPECTED_TEXT CMD...: CMD runs inside the mutated clone (with its own
+# compose file, so its oracle/ and matrix are the ones mounted)
+clone_control() {
+  local name=$1 file=$2 old=$3 new=$4 expected=$5
+  shift 5
+  run_control "$name" "$file" "$old" "$new" "$expected" bash -c 'cd "$1" && shift && "$@"' _ "$scratch/repo" "$@"
 }

@@ -220,7 +220,7 @@ There is at most one finding per pointer, and the more specific rule wins. The m
 | `format_changed` | compatibility finding | 2 | the format changed |
 | `extension_changed` | compatibility finding | 2 | an x-* extension changed (the rule names it) |
 | `deprecated_changed` | compatibility finding | 2 | the deprecated flag changed |
-| `pattern_bounds_changed` | compatibility finding | 2 | length bounds tightened under a pattern; the effect cannot be decided |
+| `pattern_undecidable` | compatibility finding | 2 | a pattern takes part in a containment the evaluator cannot decide (a new or different pattern, tighter length bounds under a pattern, or patterned strings against an enum) |
 | `contradictory_old` | compatibility finding | 2 | no value satisfies this required field in the old schema, so no old payload exists |
 | `witness_unavailable` | compatibility finding | - | no full old-valid payload could be built (for example a required patterned field without a sample); the decision stands |
 | `witness_inconsistent` | compatibility finding | 3 | a constructed witness failed its own check; nothing is reported as a witness |

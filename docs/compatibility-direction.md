@@ -12,7 +12,7 @@ The evaluator works per key. For every key `K` in the old properties, the new pr
 - `New(K)` is the set of values the new contract accepts there.
 - The change is compatible when `Old(K) ⊆ New(K)` for every `K`. The subset has no cross-field keywords, so per-key containment is exactly `L(old) ⊆ L(new)`.
 
-Each domain combines a type set with nullability, an enum set, a numeric interval (inclusive or exclusive, exact decimals, with integer domains normalised) and a string-length interval. A pattern is compared only for byte equality.
+Each domain combines a type set with nullability, an enum set (with both `enum` and `const`, their intersection), a numeric interval (inclusive or exclusive, exact decimals, with integer domains normalised) and a string-length interval. The evaluator does no regex reasoning: where a pattern takes part in a containment it cannot decide, the key is review (`pattern_undecidable`). A key is compatible only on a proof.
 
 A failing key comes with a **witness** when one can be built: a full payload that is valid under old and invalid under new, checked against both schemas before it is reported. When no full payload can be built, the finding says `witness_unavailable`.
 
@@ -27,7 +27,8 @@ Each finding names the payload key it concerns: `/name` for a declared field, `/
 - **Incompatible** (exit 1). The codes are `required_added`, `field_removed`, `open_value_excluded`, `unknown_field_excluded`, `kind_removed`, `enum_contracted` and `bound_tightened`.
 - **Review** (exit 2).
   - These codes are review: `unsupported` (the rule names the construct's schema pointer), `type_changed`, `pattern_changed`, `format_changed`, `extension_changed` and `deprecated_changed`.
-  - So is `pattern_bounds_changed`: tighter length bounds under an unchanged pattern.
+  - So is `pattern_undecidable`: a new or different pattern on any key's new side (including a property added to an open object), tighter length bounds under an unchanged pattern, or a patterned string against an enum.
+  - A review code does not stop the check: a key whose type narrows is incompatible with a witness, and `type_changed` is reported beside it.
   - So is `contradictory_old`. It replaces every per-key finding.
   - An unsupported construct at the root, such as `patternProperties`, makes the whole comparison review.
 - **Error** (exit 3). `witness_inconsistent`: a constructed witness failed its own check, and nothing is reported as a witness.

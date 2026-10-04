@@ -344,7 +344,7 @@ KTD31 round (2026-10-14):
   - **The worker.** One validation worker is started with `forkserver`, with `data_contracts.payloads` preloaded. It receives the schema once, sets `RLIMIT_AS` to `validation.worker_memory_mib`, and reads, parses and validates each sample. Only `(sample ID, finding rows)` crosses back.
   - **Per-sample deadline.** The parent waits at most `validation.sample_deadline_ms` per sample (default 2000). On a miss it kills the worker, records `sample_validation_timeout` (rule: the deadline in ms), and starts a fresh worker only when another sample needs it.
   - **Total deadline.** All samples share `validation.total_deadline_ms` (default 600000), counted from the first worker being ready, so start-up is not charged against a sample. Once it is spent, each remaining sample is `sample_not_checked` (rule: the total deadline in ms). This includes a sample whose wait the total cut short.
-  - **Aborted workers.** A worker that raises `RecursionError` or `MemoryError` gives `sample_validation_aborted`. One that dies gives the same code with rule `worker_exit`.
+  - **Aborted workers.** A worker that raises any exception on a sample (for example `RecursionError` or `MemoryError`) gives `sample_validation_aborted`, with the exception's type name as the rule and never its message. One that dies gives the same code with rule `worker_exit` (or `protocol` for an answer of the wrong shape), and a fresh worker takes the remaining samples (KTD37).
   - **Decision.** These three outcomes make the decision `review_required` (exit 2, per R14), never valid. Any invalid, unreadable or non-sample file still makes it `invalid` (exit 1).
   - **Recorded in the result.** The policy gains a `validation` block with bounds. Both deadlines and a notice that the outcome is deadline- and host-dependent are recorded in each result.
   - **Not done.** The optional nested-quantifier lint was not added; the deadline makes it unnecessary for safety.
@@ -359,7 +359,7 @@ M4 decisions (implementer, autonomous, 2026-10-14):
   - **Kinds.** Values are typed by kind: `null`, `boolean`, `int`, `decimal` and `string`, plus opaque `object` and `array`. `number` is `int` and `decimal` (KTD34). An untyped, unconstrained property admits every kind.
   - **What the model keeps.**
     - The model inlines `#/$defs` references.
-    - `const` becomes a one-member enum, and enum members outside a `type` are dropped.
+    - `const` becomes a one-member enum, and enum members outside a `type` are dropped. With both `enum` and `const`, the members are their intersection (KTD37).
     - The review keywords are kept: `pattern`, `format`, `deprecated` and `x-*`.
     - These become markers: unsupported keywords, keywords outside their places, a non-scalar `type` or enum member, and `$ref` with non-annotation siblings.
     - A broken or chained reference, and a rejected or unknown keyword, raise `ModelError` (defence in depth; the envelope checks report them first).
@@ -370,7 +370,7 @@ M4 decisions (implementer, autonomous, 2026-10-14):
     - Markers at the root make the whole comparison review: `patternProperties` and similar constrain every key.
     - Markers at a key make that key review (`unsupported`, rule: the schema pointer).
     - A key declared on both sides is review on a change of declared type (R12; a nullability-only change is structural), pattern, format, extensions or `deprecated`.
-    - Tightened length bounds under a pattern are review (`pattern_bounds_changed`); relaxed ones stay compatible.
+    - A pattern that takes part in a containment the evaluator cannot decide is review (`pattern_undecidable`, KTD37): a new or different pattern on the new side of any key, tightened length bounds under an unchanged pattern, and a patterned old string against an enum. Relaxed bounds under an unchanged pattern stay compatible. When `pattern_changed` is already reported for the key, `pattern_undecidable` is not repeated.
     - A required old key with an empty domain gives `contradictory_old` for the whole comparison, with no per-key findings.
   - **Incompatible codes.** The codes are `required_added`, `field_removed`, `open_value_excluded`, `unknown_field_excluded`, `kind_removed`, `enum_contracted` and `bound_tightened`. The reason depends on where the key is declared.
   - **Witnesses.**
@@ -386,7 +386,7 @@ M4 decisions (implementer, autonomous, 2026-10-14):
     - `compatibility.compare(old, new)` keeps the structural result and the metadata findings apart, and combines their decisions.
 
 - KTD36. **The matrix and the oracle (U9; refines KTD8, meets the U9 exit criterion).**
-  - **The matrix.** `tests/compatibility-matrix/matrix.json` holds 53 hand-written rows, schema-level and envelope-level.
+  - **The matrix.** `tests/compatibility-matrix/matrix.json` holds 58 hand-written rows (17 compatible, 24 incompatible, 17 review), schema-level and envelope-level.
     - They cover every row of the requirement doc's change table plus the Risks edges: type, nullability, pattern/format/extension, contradictory domains, the unknown-field policy and witness construction.
     - Overall they hold accepted, rejected and review cases.
     - `tests/compatibility/test_matrix.py` checks the evaluator against each row (decision, the set of (path, code), metadata, the witness key) and checks every witness independently. Every row is a valid contract pair.
@@ -398,12 +398,23 @@ M4 decisions (implementer, autonomous, 2026-10-14):
     - Every recorded witness must be valid under old and invalid under new.
     - The three planted evaluator errors are made in a scratch clone. `evaluated.json` is regenerated there and the clone's oracle is run, through `clone_control` in `scripts/controls.sh`. The oracle reports each one at its key: enum contraction treated as compatible (h1, `/c`), a missing integer bound check (j1, `/n`) and `additionalProperties: true` ignored (b1, `/note`).
   - **The walk by content (`oracle/check.py`).**
-    - The oracle image build writes `/opt/oracle-image.json`: every file's SHA-256, size, mode and owner, and every symlink's target.
+    - The oracle image build writes `/opt/oracle-image.json` with `oracle/manifest.py`, the same walk and record format `check.py` uses at run time: every file's SHA-256, size, mode and owner, every directory's mode and owner, and every symlink's target. Exactly `/proc`, `/sys` and `/dev` are not walked (`/sysdata` is). A directory the runtime user cannot list must be in the manifest.
     - Outside `/oracle`, each file must match its entry. A root-only file the runtime user cannot read is compared by size, mode and owner. Only Docker's own run-time files are exempt: `/etc/hosts`, `/etc/hostname`, `/etc/resolv.conf`, `/etc/mtab`, `/.dockerenv` and `docker-init`.
-    - Under `/oracle` only `bin/{check.py,differential.py,README.md}` and `matrix/{matrix.json,evaluated.json}` may exist, each matrix document with its version field. The matrix README moved to `oracle/README.md`.
+    - Under `/oracle` only `bin/{check.py,differential.py,manifest.py,README.md}` and `matrix/{matrix.json,evaluated.json}` may exist, each matrix document with its version field. The matrix README moved to `oracle/README.md`.
     - The M0 name checks remain as a second layer.
     - `tests/infra/test_oracle_isolation.sh` shows each case failing. A `src/` module renamed inside `/oracle` fails as `unexpected_in_oracle`. Renamed outside, it fails as `not_in_image`, and only the walk sees it. Put in place of an image file, it fails as `changed`.
-    - Three controls weaken the walk, and each makes its case fail.
+    - Four controls weaken the walk, and each makes its case fail (the fourth skips every path that merely starts with `/sys`).
+
+- KTD37. **Soundness fixes from the M4 simplify review (implementer, 2026-10-14).** The review found cases the evaluator called compatible without a proof. Each fix has a test and a mutation control (`scripts/m3_controls.sh`, `scripts/m4_controls.sh`).
+  - **Patterns.** A new or different pattern on the new side of any key is `pattern_undecidable` (review), on declared and undeclared keys alike: an open object gaining a patterned property, or a key removed under a patterned `additionalProperties`, is never compatible. It replaces `pattern_bounds_changed`. Other kinds the key admits are checked first, so an integer witness still makes it incompatible.
+  - **Review does not hide a break.** The review codes of a key are reported, and the key's containment is still decided. A narrowing type change (number to integer) is incompatible with a witness, and `type_changed` is reported beside it.
+  - **enum and const together** admit their intersection, not the last one written.
+  - **Exact enum checks.** A decimal interval is within a finite enum only when it is a single point that is a member. A string length range is within an enum only when it admits only the empty string and the enum has it. The candidate strings go past `z` (to non-ASCII letters), so an enum of every one-letter string still gives a witness.
+  - **Extension values keep their kind.** Canonical text comes from `jsonout.dumps`, so `x-scale: 1.0` and `x-scale: "1.0"` differ.
+  - **Speed.** Identical specs are skipped when absence is no less allowed; domains are cached per side and key; witness base values come from one pass over the samples; validators are built on first use. Strict `enum` membership in payload validation is an index lookup (a 50,000-member enum against 2,000 samples runs in a child under a 30 s limit).
+  - **Worker.** A worker that died on a sample is replaced for the remaining samples, and any exception in it is that sample's `sample_validation_aborted`. The total deadline counts a replacement's start-up.
+  - **Oracle.** `oracle/manifest.py` is shared by the image build and `check.py`. The pool gains non-ASCII strings, strings past every enum letter, and decimal midpoints. A row the matrix calls compatible for which no old-valid payload was generated is a problem, not a pass. The oracle's review codes are a constant that a dev test checks against `compatibility.REVIEW`.
+  - **Not applied.** A `Failure` dataclass for the evaluator's (reason, value) pairs, and reuse of the integer-pair helper: both were judged churn. The optional nested-quantifier lint is still not added.
 
 ### High-Level Technical Design
 

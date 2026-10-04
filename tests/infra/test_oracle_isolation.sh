@@ -5,7 +5,9 @@
 #   (2) the package mounted into site-packages (importable, and not in the image manifest);
 #   (3) a src/ module under an innocent name inside /oracle (the walk: unexpected_in_oracle);
 #   (4) a src/ module under an innocent name outside /oracle (only the walk by content can see it);
-#   (5) an image file whose content was replaced by a src/ module (the walk: changed).
+#   (5) an image file whose content was replaced by a src/ module (the walk: changed);
+#   (6) a src/ module under /sysdata, a directory that only starts like /sys (the walk skips exactly
+#       /proc, /sys and /dev).
 # Each run is a `compose run` of the oracle service with one extra read-only mount.
 set -euo pipefail
 shopt -s inherit_errexit
@@ -72,6 +74,11 @@ if [ "$status" -eq 1 ] && has '  "result": "failed"' && mentions '"changed /usr/
    && has '  "mounts_ok": true,' && has '  "forbidden_paths": [],'; then
   pass "an image file replaced by a src/ module fails the walk by content alone"
 else fail "an image file replaced by a src/ module: exit $status: $(cat "$report_file")"; fi
+
+oracle sys-lookalike -v "$repo/src/data_contracts/compatibility.py:/sysdata/helpers.py:ro"
+if [ "$status" -eq 1 ] && has '  "result": "failed"' && mentions '"not_in_image /sysdata/helpers.py"'; then
+  pass "a directory that only starts like /sys is walked (only /proc, /sys and /dev themselves are skipped)"
+else fail "a src/ module under /sysdata: exit $status: $(cat "$report_file")"; fi
 
 [ "$failures" -eq 0 ] || { echo "test_oracle_isolation: $failures failure(s)" >&2; exit 1; }
 echo "test_oracle_isolation: passed"

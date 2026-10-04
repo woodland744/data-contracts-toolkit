@@ -25,6 +25,7 @@ for script in scripts/m0_controls.sh scripts/m1_controls.sh scripts/m2_controls.
   }
   host_control() { control "$@"; }
   clone_control() { control "$@"; }
+  run_control() { control "$@"; }
   # the variables the scripts use in their arguments
   P=tests/parser/test_parser.py E=tests/envelopes/test_envelope.py T=tests/payloads/test_payloads.py facts=facts
   C=tests/compatibility/test_compatibility.py EVALUATE_THEN_ORACLE=()

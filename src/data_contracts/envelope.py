@@ -27,7 +27,8 @@ from .parser import CONTROL_OR_SEPARATOR, Limits, pointer
 
 NOTICE = ("Classifications, retention and quality indicators are declared metadata: these checks validate the "
           "declarations only and enforce nothing at runtime.")
-FINDING_EXIT_CODE = 1
+FINDING_EXIT_CODE = 1  # invalid or incompatible (R14)
+REVIEW_EXIT_CODE = 2  # review required
 
 REQUIRED_KEYS = ("format_version", "name", "version", "owner", "schema", "classifications", "retention", "quality")
 ENVELOPE_KEYS = REQUIRED_KEYS + ("semantics",)

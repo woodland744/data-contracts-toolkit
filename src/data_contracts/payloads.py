@@ -25,8 +25,10 @@ Validation is bounded (KTD33). One worker process, started with forkserver, rece
 and validates each sample (reading and parsing it too) under an address-space limit; only the
 sample ID and its outcome come back. The parent waits at most the policy's per-sample deadline, and
 all samples share a total deadline counted from the first worker's start. A sample past its deadline
-is sample_validation_timeout: the worker is killed and a fresh one takes the remaining samples. Once
-the total deadline is spent, every remaining sample is sample_not_checked. These outcomes depend on
+is sample_validation_timeout: the worker is killed and a fresh one takes the remaining samples (a
+worker that dies or fails on a sample is replaced the same way, after sample_validation_aborted). Once
+the total deadline is spent, every remaining sample is sample_not_checked; a replacement worker's
+start-up counts against it. These outcomes depend on
 the deadline and the host, so they are never valid: they make the decision review_required.
 
 Decision: invalid (exit 1) if any sample is invalid, unreadable or not a sample; else review_required
@@ -50,10 +52,9 @@ from jsonschema import Draft202012Validator, validators
 from jsonschema.exceptions import ValidationError
 
 from . import parser, subset
-from .envelope import DEFAULT_POLICY, FINDING_EXIT_CODE, ConfigError, subschemas
+from .envelope import DEFAULT_POLICY, FINDING_EXIT_CODE, REVIEW_EXIT_CODE, ConfigError, subschemas
 from .parser import pointer, with_ordinals
 
-REVIEW_EXIT_CODE = 2
 WORKER_START_SECONDS = 60  # a worker that is not ready by then cannot start: a configuration error
 
 MAX_SAMPLES = 10_000
@@ -224,8 +225,28 @@ def same_value(a, b):
     return type(a) is type(b) and a == b
 
 
+_SCALARS = (str, int, Decimal, bool, type(None))
+_ENUM_INDEX = {}  # id(member list) -> (the list, kept alive so its id is not reused; scalar index; containers)
+
+
+def _enum_index(members):
+    """(type, value) pairs of the scalar members, which hash and compare exactly as same_value does
+    (Decimal("1.0") and Decimal("1.00") are one entry; 1, True and Decimal("1") are three), and the
+    container members, compared one by one."""
+    entry = _ENUM_INDEX.get(id(members))
+    if entry is None or entry[0] is not members:
+        scalars = {(type(m), m) for m in members if isinstance(m, _SCALARS)}
+        entry = _ENUM_INDEX[id(members)] = (members, scalars, [m for m in members if not isinstance(m, _SCALARS)])
+    return entry[1], entry[2]
+
+
 def _strict_enum(validator, members, instance, schema):
-    if not any(same_value(instance, member) for member in members):
+    scalars, containers = _enum_index(members)
+    if isinstance(instance, _SCALARS):
+        found = (type(instance), instance) in scalars
+    else:
+        found = any(same_value(instance, member) for member in containers)
+    if not found:
         yield ValidationError("the value is not one of the enum members")
 
 
@@ -253,24 +274,24 @@ def check_samples(schema, directory, policy=DEFAULT_POLICY, verbose=False):
     try:
         for sample, path, regular in files:  # sorted by ID, so findings stay sorted
             samples.append(sample)
-            left = total_s - (time.monotonic() - started)
-            if left <= 0:
-                findings.append(SampleFinding(sample, "", "sample_not_checked", str(bounds.total_deadline_ms)))
+            not_checked = SampleFinding(sample, "", "sample_not_checked", str(bounds.total_deadline_ms))
+            if total_s - (time.monotonic() - started) <= 0:
+                findings.append(not_checked)
                 continue
-            if worker is None:
+            if worker is None:  # a replacement's start-up counts against the total deadline
                 worker = _Worker(schema, policy, verbose)
-            wait = min(sample_s, left)
-            outcome = worker.check(sample, path, regular, wait)
+            wait = min(sample_s, total_s - (time.monotonic() - started))
+            outcome = worker.check(sample, path, regular, wait) if wait > 0 else None
             if outcome is None:  # no answer in time: kill, and start a fresh worker for the next sample
                 worker.kill()
                 worker = None
-                if wait < sample_s:
-                    findings.append(SampleFinding(sample, "", "sample_not_checked", str(bounds.total_deadline_ms)))
-                else:
-                    findings.append(SampleFinding(sample, "", "sample_validation_timeout",
-                                                  str(bounds.sample_deadline_ms)))
+                findings.append(not_checked if wait < sample_s else SampleFinding(
+                    sample, "", "sample_validation_timeout", str(bounds.sample_deadline_ms)))
                 continue
             findings += [SampleFinding(sample, *row) for row in outcome]
+            if worker.dead:  # it stopped on this sample: a fresh one takes the rest
+                worker.kill()
+                worker = None
     finally:
         if worker is not None:
             worker.close()
@@ -289,6 +310,7 @@ class _Worker:
     within the wait (the caller then kills it). A worker that dies answers sample_validation_aborted."""
 
     def __init__(self, schema, policy, verbose):
+        self.dead = False
         self.conn, child = _CONTEXT.Pipe()
         self.process = _CONTEXT.Process(target=_serve, args=(child, schema, policy.limits, verbose,
                                                              policy.validation.worker_memory_mib), daemon=True)
@@ -309,8 +331,10 @@ class _Worker:
                 return None
             answered, rows = self.conn.recv()
         except (EOFError, OSError):
+            self.dead = True
             return [("", "sample_validation_aborted", "worker_exit", None)]
         if answered != sample:
+            self.dead = True
             return [("", "sample_validation_aborted", "protocol", None)]
         return rows
 
@@ -343,7 +367,7 @@ def _serve(conn, schema, limits, verbose, memory_mib):
         try:
             rows = [(f.path, f.code, f.rule, f.value)
                     for f in _check_file(validator, sample, path, regular, limits, verbose)]
-        except (RecursionError, MemoryError) as exc:
+        except Exception as exc:  # noqa: BLE001 - any failure is this sample's outcome; its message never crosses
             rows = [("", "sample_validation_aborted", type(exc).__name__, None)]
         conn.send((sample, rows))
 

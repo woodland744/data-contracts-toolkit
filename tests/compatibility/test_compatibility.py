@@ -155,7 +155,7 @@ def test_ae5_integer_becoming_number_is_review_required():
     ({"type": "string", "x-unit": "cents"}, {"type": "string", "x-unit": "euros"}, "extension_changed"),
     ({"type": "string", "format": "date"}, {"type": "string"}, "format_changed"),
     ({"type": "string"}, {"type": "string", "deprecated": True}, "deprecated_changed"),
-    ({"type": "string", "pattern": "^a"}, {"type": "string", "pattern": "^a", "maxLength": 3}, "pattern_bounds_changed"),
+    ({"type": "string", "pattern": "^a"}, {"type": "string", "pattern": "^a", "maxLength": 3}, "pattern_undecidable"),
 ], ids=["pattern", "pattern-added", "extension", "format", "deprecated", "pattern-with-bounds"])
 def test_review_changes(old, new, code):
     result = compare(with_props(s=old), with_props(s=new))
@@ -295,3 +295,87 @@ def test_a_witness_that_fails_its_self_check_is_an_error(monkeypatch):
 
 def test_exit_codes_follow_r14():
     assert [compatibility.EXIT_CODES[d] for d in ("compatible", "incompatible", "review_required", "error")] == [0, 1, 2, 3]
+
+
+# --- soundness: no change that excludes an old-valid payload may be called compatible (simplify review) ---
+
+@pytest.mark.parametrize(("old", "new", "path"), [
+    (with_props(additional={"type": "string"}),
+     with_props(additional={"type": "string"}, note={"type": "string", "pattern": "^a"}), "/note"),
+    (with_props(b={"type": "string"}), with_props(additional={"type": "string", "pattern": "^a"}), "/b"),
+    (with_props(additional={"type": "string", "pattern": "^a"}),
+     with_props(additional={"type": "string", "pattern": "^a"}, n={"type": "string", "pattern": "^b"}), "/n"),
+], ids=["open-object-gains-patterned-property", "removed-under-patterned-additional", "additional-vs-declared"])
+def test_a_pattern_on_a_one_sided_key_is_never_compatible(old, new, path):
+    result = compare(old, new)
+    assert (result.decision, found(result)) == ("review_required", [(path, "pattern_undecidable")])
+
+
+def test_enum_and_const_together_admit_only_their_intersection():
+    result = compare(with_props(c={"enum": [1, 2, 3]}), with_props(c={"enum": [1, 2, 3], "const": 3}))
+    assert found(result) == [("/c", "enum_contracted")]
+    assert result.findings[0].witness == {"id": "a", "c": 1}
+
+
+def test_a_decimal_interval_is_never_within_a_finite_enum():
+    old = with_props(x={"type": "number", "minimum": 0, "maximum": Decimal("0.001")})
+    new = with_props(x={"type": "number", "enum": [Decimal("0.0"), Decimal("0.001"), Decimal("0.0005"), 0]})
+    result = compare(old, new)
+    assert found(result) == [("/x", "enum_contracted")]
+    assert type(result.findings[0].witness["x"]) is Decimal
+
+
+def test_a_single_point_decimal_interval_is_within_its_enum():
+    old = with_props(x={"type": "number", "minimum": Decimal("0.5"), "maximum": Decimal("0.5")})
+    assert compare(old, with_props(x={"enum": [Decimal("0.5")]})).decision == "compatible"
+
+
+def test_short_strings_are_never_within_a_letter_enum():
+    letters = [""] + [chr(c) for c in range(ord("a"), ord("z") + 1)]
+    result = compare(with_props(s={"type": "string", "maxLength": 1}), with_props(s={"enum": letters}))
+    assert found(result) == [("/s", "enum_contracted")]
+    assert result.findings[0].witness["s"] not in letters
+
+
+def test_very_long_strings_against_an_enum_are_incompatible_without_a_witness():
+    result = compare(with_props(s={"type": "string", "minLength": 200_000}), with_props(s={"enum": ["x"]}))
+    assert found(result) == [("/s", "enum_contracted"), ("/s", "witness_unavailable")]
+
+
+def test_only_the_empty_string_is_within_an_enum_holding_it():
+    assert compare(with_props(s={"type": "string", "maxLength": 0}), with_props(s={"enum": ["", "x"]})).decision == (
+        "compatible")
+
+
+def test_an_extension_value_changing_kind_is_review():
+    result = compare(with_props(s={"type": "string", "x-scale": Decimal("1.0")}),
+                     with_props(s={"type": "string", "x-scale": "1.0"}))
+    assert found(result) == [("/s", "extension_changed")]
+
+
+def test_a_known_break_is_reported_beside_a_review_of_the_same_key():
+    """A narrowing type change excludes values: incompatible with a witness, and the type change still noted."""
+    result = compare(with_props(x={"type": "number"}), with_props(x={"type": "integer"}))
+    assert result.decision == "incompatible"
+    assert found(result) == [("/x", "kind_removed"), ("/x", "type_changed")]
+    result = compare(with_props(c={"type": "string", "enum": ["a", "b"], "format": "f"}),
+                     with_props(c={"type": "string", "enum": ["a"], "format": "g"}))
+    assert (result.decision, found(result)) == ("incompatible", [("/c", "enum_contracted"), ("/c", "format_changed")])
+
+
+def test_a_patterned_string_against_an_enum_is_review():
+    """Declared on both sides, the pattern's removal is the review; the containment itself is undecidable."""
+    result = compare(with_props(s={"type": "string", "pattern": "^[ab]$"}), with_props(s={"enum": ["a", "b"]}))
+    assert (result.decision, found(result)) == ("review_required", [("/s", "pattern_changed")])
+
+
+def test_an_open_object_gaining_a_patterned_property_is_incompatible_on_other_kinds():
+    """additionalProperties: true admits numbers too: the integer kind gives a witness before the pattern."""
+    result = compare(with_props(additional=True), with_props(additional=True, note={"type": "string", "pattern": "^a"}))
+    assert found(result) == [("/note", "open_value_excluded")]
+    assert result.findings[0].witness["note"] == 0
+
+
+def test_a_pattern_removed_is_still_review_on_a_declared_key():
+    assert found(compare(with_props(s={"type": "string", "pattern": "^a"}), with_props(s={"type": "string"}))) == [
+        ("/s", "pattern_changed")]
