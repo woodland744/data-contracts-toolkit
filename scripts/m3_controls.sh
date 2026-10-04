@@ -191,7 +191,7 @@ control enum-scanned-linearly src/data_contracts/payloads.py \
   '        found = (type(instance), instance) in scalars' \
   '        found = any(same_value(instance, member) for member in members)' \
   "$T::test_a_50000_member_enum_against_2000_samples" \
-  'assert run_child(samples, timeout=30, schema=write_schema(tmp_path / "schema.json", wide)) == ("2000 2000", 0)'
+  'assert run_child(samples, timeout=10, schema=write_schema(tmp_path / "schema.json", wide)) == ("2000 8000", 0)'
 
 [ "$failures" -eq 0 ] || { echo "m3_controls: $failures control(s) did not fail as required" >&2; exit 1; }
 echo "m3_controls: passed (every mutation failed its guarding test at the assertion under test)"

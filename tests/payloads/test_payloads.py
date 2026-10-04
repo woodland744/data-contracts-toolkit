@@ -601,11 +601,14 @@ def test_a_worker_starts_at_the_lowest_memory_cap(tmp_path, schema):
 
 
 def test_a_50000_member_enum_against_2000_samples(tmp_path):
-    """Strict enum membership is an index lookup, not a scan of every member per value."""
+    """Strict enum membership is an index lookup, not a scan of every member per value: about 1 s here
+    with the index, about 1 minute with a scan (four absent values per sample, 400 million comparisons)."""
     members = [f"m{index:05d}" for index in range(50_000)]
     samples = tmp_path / "samples"
     samples.mkdir()
     for index in range(2_000):
-        (samples / f"s{index:04d}.json").write_bytes(json.dumps({"e": "absent", "f": members[index]}).encode())
-    wide = {"type": "object", "properties": {"e": {"enum": members}, "f": {"enum": members}}}
-    assert run_child(samples, timeout=30, schema=write_schema(tmp_path / "schema.json", wide)) == ("2000 2000", 0)
+        payload = {"a": "absent", "b": "absent", "c": "absent", "d": "absent", "f": members[index]}
+        (samples / f"s{index:04d}.json").write_bytes(json.dumps(payload).encode())
+    wide = {"type": "object", "$defs": {"m": {"enum": members}},
+            "properties": {key: {"$ref": "#/$defs/m"} for key in "abcdf"}}
+    assert run_child(samples, timeout=10, schema=write_schema(tmp_path / "schema.json", wide)) == ("2000 8000", 0)
