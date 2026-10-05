@@ -12,6 +12,11 @@ requires-python = ">=3.12"
 # Runtime dependencies are these two only (KTD1).
 dependencies = ["jsonschema==4.26.0", "ruamel.yaml==0.19.1"]
 
+[project.scripts]
+data-contract = "data_contracts.cli:main"
+# The consumer gate (KTD10): standard library only, also runnable as `python gate.py` from a copy.
+data-contract-gate = "data_contracts.gate:main"
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/data_contracts"]
 

@@ -1,6 +1,6 @@
 """Every stable code the toolkit reports, by kind, and the table docs/format.md renders from them."""
 
-from . import compatibility, envelope, parser, payloads, policies
+from . import compatibility, envelope, parser, payloads, policies, results
 
 CODES_START = "<!-- error-codes:start (scripts/render_doc_tables.py) -->"
 CODES_END = "<!-- error-codes:end -->"
@@ -18,6 +18,7 @@ CODE_KINDS = (
      lambda code: compatibility.EXIT_CODES.get(compatibility.SEVERITY[code], "-")),
     ("metadata finding", policies.POLICY_RULES,
      lambda code: compatibility.EXIT_CODES.get(policies.SEVERITY[code], "-")),
+    ("run", results.RUN_RULES, lambda code: parser.EXIT_CODE),
 )
 
 

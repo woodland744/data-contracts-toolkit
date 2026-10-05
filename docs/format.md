@@ -127,6 +127,36 @@ A policy that breaks any of these is a configuration error, `invalid_policy` (ex
 
 A contract whose `pattern` or `patternProperties` key does not compile gets the envelope finding `invalid_pattern`, so payload validation never meets it.
 
+## Commands and results (result_version 1)
+
+```text
+data-contract validate CONTRACT [--indicators FILE]
+data-contract check-samples CONTRACT DIRECTORY [--indicators FILE] [--verbose]
+data-contract compatibility OLD NEW [--direction old-producer-to-new-consumer] [--samples DIRECTORY] [--indicators FILE] [--verbose]
+common options: [--policy FILE] [--format human|json] [--output FILE]
+```
+
+`check-samples` and `compatibility` check the envelopes first; an invalid envelope makes the decision `invalid` and nothing else is checked. `--samples` gives `compatibility` old payloads to build witnesses from (an unreadable one is listed in `details.samples_ignored` and otherwise ignored).
+
+Every run builds one result, the JSON object below (`src/data_contracts/schemas/result.v1.json`, checked before it is written), printed as text (`--format human`, the default) or JSON. `--output FILE` also writes the JSON to FILE through a new file in the same directory, fsynced and renamed into place: a failed write leaves the old file as it was and no partial file, and gives `output_unwritable` (exit 3).
+
+| Field | Meaning |
+|---|---|
+| `result_version` | 1. A reader must refuse any other value (R16). |
+| `operation`, `direction` | `validate`, `check-samples` or `compatibility`; the direction is `old-producer-to-new-consumer` for `compatibility` and `null` otherwise. |
+| `decision`, `exit_code` | `valid` or `compatible` (0), `invalid` or `incompatible` (1), `review_required` (2), `error` (3). |
+| `findings[]` | `code`, `severity`, `path` (JSON Pointer), `explanation` (the rule text), `rule`, `input` (which input: `contract`, `old`, `new`, `samples`, `policy`, `indicators`, `output`), `sample`, `value` (only with `--verbose`) and `witness_id`. Sorted by (path, code, sample, input, rule). |
+| `witnesses` | Witness payloads by id (`w1`, `w2`, ... in finding order). A witness built while `--samples` was given may hold sample values, so it is `null` unless `--verbose` is given (R6). |
+| `input_hashes` | `sha256:` of the raw bytes of each input actually read, keyed by role (`contract`, `old`, `new`, `policy`, `indicators`) and, for samples, by sample ID (`null` for a file that was not read). File paths are never recorded. |
+| `tool_version`, `policy_version` | The toolkit's version and the policy's (`null` when the policy could not be read). |
+| `notices`, `details` | Fixed notices (declared metadata enforces nothing at runtime; sample timing is host-dependent; redacted witnesses), and per-operation details (sample deadlines, count, compatibility gaps). |
+
+Nothing in a result holds a time or a local path, and the same inputs give the same bytes under any locale or time zone. The human output shows the same decision and finding codes, one `finding:` line each; every string from an input is shown with characters outside printable ASCII escaped.
+
+Exit codes: 0 pass, 1 invalid or incompatible, 2 review required, 3 an input, configuration or run error. A bad command line is `usage_error` and any unexpected failure is `internal_error` (its rule is the exception's type name only); both exit 3, so Python's own exit codes (1 and 2) never appear.
+
+**The consumer gate.** `data-contract-gate RESULT.json [--exit-code N]` (also `python -m data_contracts.gate`, or a copy of `gate.py`, which uses the standard library only) exits 0 only for a well-formed result with `result_version` 1 whose decision is `valid` or `compatible`, whose `exit_code` matches the decision and, with `--exit-code`, the command's own exit code. Anything else exits 1 with one line naming the rule, never a value from the file. `examples/ci-consumer/contract-gate.sh` is a consumer CI step built on both.
+
 ## Errors and findings
 
 Every problem has a stable code. **Input** errors (the parser) and **configuration** errors (policy, indicator manifest) stop the run with exit 3: the contract could not be checked. **Findings** describe an invalid envelope, exit 1.
@@ -231,5 +261,7 @@ There is at most one finding per pointer, and the more specific rule wins. The m
 | `retention_changed` | metadata finding | - | the declared retention changed (metadata only) |
 | `indicators_changed` | metadata finding | - | the declared quality indicators changed (metadata only) |
 | `owner_changed` | metadata finding | - | the owning team changed (metadata only) |
+| `usage_error` | run | 3 | the command line is not valid (see --help) |
+| `output_unwritable` | run | 3 | the result could not be written to the --output path; no partial file was left |
 
 <!-- error-codes:end -->

@@ -10,7 +10,7 @@ cd "$repo"
 bad=0
 checked=0
 for script in scripts/m0_controls.sh scripts/m1_controls.sh scripts/m2_controls.sh scripts/m3_controls.sh \
-    scripts/m4_controls.sh; do
+    scripts/m4_controls.sh scripts/m5_controls.sh; do
   control() {
     local text rest count
     text=$(cat "$2"; printf x)
@@ -29,6 +29,7 @@ for script in scripts/m0_controls.sh scripts/m1_controls.sh scripts/m2_controls.
   # the variables the scripts use in their arguments
   P=tests/parser/test_parser.py E=tests/envelopes/test_envelope.py T=tests/payloads/test_payloads.py facts=facts
   C=tests/compatibility/test_compatibility.py EVALUATE_THEN_ORACLE=()
+  L=tests/cli/test_cli.py G=tests/cli/test_gate.py S=tests/cli/test_ci_gate.py
   compose_env=()
   body=$(sed -n '/^controls_setup/,$p' "$script" | sed '1d' | grep -v 'failures\|^echo')
   eval "$body"

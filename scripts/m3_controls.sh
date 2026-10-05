@@ -40,8 +40,8 @@ control additional-at-parent src/data_contracts/payloads.py \
   'assert rows(result) == EXPECTED["findings"]'
 
 control non-sample-files-skipped src/data_contracts/payloads.py \
-  '            return [SampleFinding(sample, "", "sample_not_json_or_yaml", "")]' \
-  '            return []' \
+  '            return None, [SampleFinding(sample, "", "sample_not_json_or_yaml", "")]' \
+  '            return None, []' \
   "$T::test_the_sample_matrix_gives_exactly_its_findings" \
   'assert rows(result) == EXPECTED["findings"]'
 
@@ -115,8 +115,8 @@ control required-value-shown src/data_contracts/payloads.py \
 control extension-before-file-type src/data_contracts/payloads.py \
   '        if not regular:
             parser.read_file(path, limits)  # refuses a symlink, FIFO or device with its own code
-        parser.kind_of(path)' \
-  '        parser.kind_of(path)
+        kind = parser.kind_of(path)' \
+  '        kind = parser.kind_of(path)
         if not regular:
             parser.read_file(path, limits)  # refuses a symlink, FIFO or device with its own code' \
   "$T::test_a_symlink_or_fifo_inside_is_an_unreadable_sample_whatever_its_name" \

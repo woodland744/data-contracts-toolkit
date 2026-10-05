@@ -24,10 +24,10 @@ UV := uv==0.13.0
 
 .PHONY: help build down facts check-compose check-compose-steps test-py test-py-steps test-host test-host-steps \
 	oracle-check oracle-check-steps evidence-header evidence-header-steps ci ci-steps \
-	lock m0-controls m0-controls-steps m1-controls m1-controls-steps m2-controls m2-controls-steps m3-controls m3-controls-steps m4-controls m4-controls-steps doc-tables doc-tables-steps matrix matrix-steps matrix-report matrix-report-steps collect collect-steps pytest pytest-steps py py-steps
+	lock m0-controls m0-controls-steps m1-controls m1-controls-steps m2-controls m2-controls-steps m3-controls m3-controls-steps m4-controls m4-controls-steps m5-controls m5-controls-steps doc-tables doc-tables-steps matrix matrix-steps matrix-report matrix-report-steps collect collect-steps pytest pytest-steps py py-steps
 
 help:
-	@echo "build ci check-compose test-py test-host oracle-check m0-controls m1-controls m2-controls m3-controls m4-controls matrix doc-tables collect lock down"
+	@echo "build ci check-compose test-py test-host oracle-check m0-controls m1-controls m2-controls m3-controls m4-controls m5-controls matrix doc-tables collect lock down"
 
 build:
 	$(COMPOSE) --profile '*' build
@@ -159,3 +159,7 @@ m4-controls:
 	$(RUN_PROJECT) m4 m4-controls-steps
 m4-controls-steps:
 	$(EXCLUSIVE) m4-controls -- bash scripts/m4_controls.sh
+m5-controls:
+	$(RUN_PROJECT) m5 m5-controls-steps
+m5-controls-steps:
+	$(EXCLUSIVE) m5-controls -- bash scripts/m5_controls.sh

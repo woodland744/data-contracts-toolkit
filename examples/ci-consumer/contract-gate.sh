@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# A consuming repository's CI step (R16, KTD39): check a proposed contract change and fail closed.
+#
+#   contract-gate.sh OLD_CONTRACT NEW_CONTRACT [SAMPLES_DIRECTORY]
+#
+# Runs `data-contract validate` on NEW, `check-samples` on NEW (when samples are given) and `compatibility`
+# OLD -> NEW, each with --format json --output into a fresh private directory. Each step passes only when
+# the command exits 0 AND `data-contract-gate` passes the result it wrote, cross-checked against that exit
+# code. Every step runs (so the log shows them all); the script exits 0 only if every step passed.
+#
+# Fail-closed rules (workspace CLAUDE.md, "Shell errexit traps"): each step runs as
+# `set +e; ( set -e; ... ); rc=$?; set -e`, never inside `if`/`&&`/`||`/`!` (which turn errexit off), and no
+# command substitution is used as an argument. A missing, stale or partial result cannot pass: the output
+# directory is new for this run and the CLI writes atomically. tests/cli/test_ci_gate.py fails each call in
+# turn with a shim and requires a nonzero exit every time.
+set -euo pipefail
+shopt -s inherit_errexit
+
+if [ $# -lt 2 ] || [ $# -gt 3 ]; then
+  echo "usage: contract-gate.sh OLD_CONTRACT NEW_CONTRACT [SAMPLES_DIRECTORY]" >&2
+  exit 2
+fi
+old=$1
+new=$2
+samples=${3:-}
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/contract-gate.XXXXXX")
+trap 'rm -rf -- "$work"' EXIT   # only the directory this run created
+failed=0
+steps=0
+
+step() {  # step NAME ARGS...: run data-contract ARGS, then gate its result with its exit code
+  local name=$1 rc gate_rc
+  shift
+  steps=$((steps + 1))
+  set +e
+  ( set -e; data-contract "$@" --format json --output "$work/$name.json" > "$work/$name.stdout" )
+  rc=$?
+  set -e
+  set +e
+  ( set -e; data-contract-gate "$work/$name.json" --exit-code "$rc" )
+  gate_rc=$?
+  set -e
+  if [ "$rc" -eq 0 ] && [ "$gate_rc" -eq 0 ]; then
+    echo "contract-gate: $name: pass"
+  else
+    echo "contract-gate: $name: FAIL (data-contract exit $rc, gate exit $gate_rc)" >&2
+    failed=$((failed + 1))
+  fi
+}
+
+step validate validate "$new"
+if [ -n "$samples" ]; then
+  step check-samples check-samples "$new" "$samples"
+fi
+step compatibility compatibility "$old" "$new" --direction old-producer-to-new-consumer
+
+expected=2
+if [ -n "$samples" ]; then
+  expected=3
+fi
+if [ "$steps" -ne "$expected" ]; then
+  echo "contract-gate: FAIL: $steps of $expected steps ran" >&2
+  exit 1
+fi
+if [ "$failed" -ne 0 ]; then
+  echo "contract-gate: FAIL: $failed of $steps steps did not pass" >&2
+  exit 1
+fi
+echo "contract-gate: pass: all $steps steps"

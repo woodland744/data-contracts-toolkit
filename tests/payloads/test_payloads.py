@@ -7,6 +7,7 @@ the rule the validator keyword (or the parser's code). Values are redacted unles
 """
 
 import copy
+import hashlib
 import json
 import os
 import random
@@ -538,15 +539,18 @@ def test_fast_samples_are_unaffected_and_the_result_records_its_deadlines(schema
 
 
 def test_the_worker_sends_back_only_the_sample_and_its_outcome(tmp_path, schema):
-    """The protocol through a real worker: a request in, (sample ID, rows of strings and None) out."""
+    """The protocol through a real worker: a request in, (digest, rows of strings and None) out; the digest is
+    the SHA-256 of the bytes the worker read."""
     shutil.copy(SAMPLES / "wrong-type.json", tmp_path / "w.json")
     worker = payloads._Worker(schema, envelope.DEFAULT_POLICY, False)
     try:
         answer = worker.check("w.json", str(tmp_path / "w.json"), True, 10)
     finally:
         worker.close()
-    assert answer == [("/amount_minor", "sample_invalid", "type", None)]
-    assert all(isinstance(item, (str, type(None))) for row in answer for item in row)
+    digest, rows = answer
+    assert digest == hashlib.sha256((tmp_path / "w.json").read_bytes()).hexdigest()
+    assert rows == [("/amount_minor", "sample_invalid", "type", None)]
+    assert all(isinstance(item, (str, type(None))) for row in rows for item in row)
 
 
 class _FakeWorker:
@@ -560,8 +564,8 @@ class _FakeWorker:
     def check(self, sample, path, regular, wait):
         if self.index == 0:
             self.dead = True
-            return [("", "sample_validation_aborted", "worker_exit", None)]
-        return []
+            return None, [("", "sample_validation_aborted", "worker_exit", None)]
+        return "0" * 64, []
 
     def kill(self):
         pass

@@ -38,6 +38,7 @@ entries, directories included), or a worker that cannot start is a ConfigError (
 """
 
 import functools
+import hashlib
 import itertools
 import multiprocessing
 import os
@@ -98,6 +99,7 @@ class SamplesResult:
     sample_deadline_ms: int = DEFAULT_POLICY.validation.sample_deadline_ms
     total_deadline_ms: int = DEFAULT_POLICY.validation.total_deadline_ms
     notice: str = TIMING_NOTICE
+    digests: tuple = ()  # (sample ID, SHA-256 hex of the bytes the worker read, or None when it read none)
 
     @property
     def decision(self):
@@ -268,15 +270,17 @@ def check_samples(schema, directory, policy=DEFAULT_POLICY, verbose=False):
     files = sample_files(directory)
     bounds = policy.validation
     sample_s, total_s = bounds.sample_deadline_ms / 1000, bounds.total_deadline_ms / 1000
-    findings, samples = [], []
+    findings, samples, digests = [], [], []
     worker = _Worker(schema, policy, verbose)
     started = time.monotonic()  # the total deadline counts from the first worker being ready
     try:
         for sample, path, regular in files:  # sorted by ID, so findings stay sorted
             samples.append(sample)
+            digest = None
             not_checked = SampleFinding(sample, "", "sample_not_checked", str(bounds.total_deadline_ms))
             if total_s - (time.monotonic() - started) <= 0:
                 findings.append(not_checked)
+                digests.append((sample, digest))
                 continue
             if worker is None:  # a replacement's start-up counts against the total deadline
                 worker = _Worker(schema, policy, verbose)
@@ -287,8 +291,11 @@ def check_samples(schema, directory, policy=DEFAULT_POLICY, verbose=False):
                 worker = None
                 findings.append(not_checked if wait < sample_s else SampleFinding(
                     sample, "", "sample_validation_timeout", str(bounds.sample_deadline_ms)))
+                digests.append((sample, digest))
                 continue
-            findings += [SampleFinding(sample, *row) for row in outcome]
+            digest, rows = outcome
+            digests.append((sample, digest))
+            findings += [SampleFinding(sample, *row) for row in rows]
             if worker.dead:  # it stopped on this sample: a fresh one takes the rest
                 worker.kill()
                 worker = None
@@ -296,7 +303,7 @@ def check_samples(schema, directory, policy=DEFAULT_POLICY, verbose=False):
         if worker is not None:
             worker.close()
     return SamplesResult(tuple(findings), tuple(samples), compatibility_gaps(schema), verbose,
-                         bounds.sample_deadline_ms, bounds.total_deadline_ms)
+                         bounds.sample_deadline_ms, bounds.total_deadline_ms, digests=tuple(digests))
 
 
 # --- the validation worker (KTD33) ---
@@ -306,8 +313,9 @@ _CONTEXT.set_forkserver_preload(["data_contracts.payloads"])
 
 
 class _Worker:
-    """One validation process. check() returns the sample's finding rows, or None when it did not answer
-    within the wait (the caller then kills it). A worker that dies answers sample_validation_aborted."""
+    """One validation process. check() returns (digest, finding rows) for the sample (the digest is the SHA-256
+    of the bytes read, or None), or None when it did not answer within the wait (the caller then kills it).
+    A worker that dies answers sample_validation_aborted."""
 
     def __init__(self, schema, policy, verbose):
         self.dead = False
@@ -329,14 +337,14 @@ class _Worker:
             self.conn.send((sample, path, regular))
             if not self.conn.poll(wait):
                 return None
-            answered, rows = self.conn.recv()
+            answer = self.conn.recv()
         except (EOFError, OSError):
             self.dead = True
-            return [("", "sample_validation_aborted", "worker_exit", None)]
-        if answered != sample:
+            return None, [("", "sample_validation_aborted", "worker_exit", None)]
+        if not (isinstance(answer, tuple) and len(answer) == 3 and answer[0] == sample):
             self.dead = True
-            return [("", "sample_validation_aborted", "protocol", None)]
-        return rows
+            return None, [("", "sample_validation_aborted", "protocol", None)]
+        return answer[1], answer[2]
 
     def kill(self):
         self.process.kill()
@@ -357,35 +365,39 @@ class _Worker:
 
 def _serve(conn, schema, limits, verbose, memory_mib):
     """The worker: cap the address space, build the validator once, then answer one sample at a time with
-    (sample ID, [(path, code, rule, value)]). Nothing else crosses back."""
+    (sample ID, SHA-256 of the bytes read or None, [(path, code, rule, value)]). Nothing else crosses back."""
     cap = memory_mib * 1024 * 1024
     resource.setrlimit(resource.RLIMIT_AS, (cap, cap))
     validator = validator_for(schema)
     conn.send("ready")
     while (request := conn.recv()) is not None:
         sample, path, regular = request
+        digest = None
         try:
-            rows = [(f.path, f.code, f.rule, f.value)
-                    for f in _check_file(validator, sample, path, regular, limits, verbose)]
+            digest, found = _check_file(validator, sample, path, regular, limits, verbose)
+            rows = [(f.path, f.code, f.rule, f.value) for f in found]
         except Exception as exc:  # noqa: BLE001 - any failure is this sample's outcome; its message never crosses
             rows = [("", "sample_validation_aborted", type(exc).__name__, None)]
-        conn.send((sample, rows))
+        conn.send((sample, digest, rows))
 
 
 def _check_file(validator, sample, path, regular, limits, verbose):
+    """(SHA-256 hex of the bytes read or None, findings) of one sample file."""
     try:
         if not regular:
             parser.read_file(path, limits)  # refuses a symlink, FIFO or device with its own code
-        parser.kind_of(path)
+        kind = parser.kind_of(path)
+        data = parser.read_file(path, limits)
     except parser.InputError as exc:
         if exc.code == "unsupported_extension":
-            return [SampleFinding(sample, "", "sample_not_json_or_yaml", "")]
-        return [SampleFinding(sample, "", "sample_unreadable", exc.code)]
+            return None, [SampleFinding(sample, "", "sample_not_json_or_yaml", "")]
+        return None, [SampleFinding(sample, "", "sample_unreadable", exc.code)]
+    digest = hashlib.sha256(data).hexdigest()
     try:
-        payload, _ = parser.load(path, limits)
+        payload = parser.parse(data, kind, limits)
     except parser.InputError as exc:
-        return [SampleFinding(sample, exc.pointer or "", "sample_unreadable", exc.code)]
-    return check_payload(validator, payload, sample, verbose)
+        return digest, [SampleFinding(sample, exc.pointer or "", "sample_unreadable", exc.code)]
+    return digest, check_payload(validator, payload, sample, verbose)
 
 
 def check_payload(validator, payload, sample, verbose=False):
