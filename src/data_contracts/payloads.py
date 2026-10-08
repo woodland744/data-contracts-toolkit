@@ -276,11 +276,10 @@ def check_samples(schema, directory, policy=DEFAULT_POLICY, verbose=False):
     try:
         for sample, path, regular in files:  # sorted by ID, so findings stay sorted
             samples.append(sample)
-            digest = None
             not_checked = SampleFinding(sample, "", "sample_not_checked", str(bounds.total_deadline_ms))
             if total_s - (time.monotonic() - started) <= 0:
                 findings.append(not_checked)
-                digests.append((sample, digest))
+                digests.append((sample, None))
                 continue
             if worker is None:  # a replacement's start-up counts against the total deadline
                 worker = _Worker(schema, policy, verbose)
@@ -291,7 +290,7 @@ def check_samples(schema, directory, policy=DEFAULT_POLICY, verbose=False):
                 worker = None
                 findings.append(not_checked if wait < sample_s else SampleFinding(
                     sample, "", "sample_validation_timeout", str(bounds.sample_deadline_ms)))
-                digests.append((sample, digest))
+                digests.append((sample, None))
                 continue
             digest, rows = outcome
             digests.append((sample, digest))

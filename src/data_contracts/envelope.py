@@ -252,10 +252,14 @@ def load_manifest(path, limits=parser.DEFAULT_LIMITS):
     return manifest_from_value(parser.load(path, limits)[0])
 
 
+def packaged_schema(name):
+    """A JSON Schema shipped in the package (schemas/NAME), a fresh copy."""
+    return parser.parse(resources.files("data_contracts").joinpath("schemas", name).read_bytes(), "json")
+
+
 def envelope_schema():
     """The published structural schema of format_version 1 (schemas/envelope.v1.json), a fresh copy."""
-    data = resources.files("data_contracts").joinpath("schemas", "envelope.v1.json").read_bytes()
-    return parser.parse(data, "json")
+    return packaged_schema("envelope.v1.json")
 
 
 # --- the envelope ---

@@ -7,10 +7,10 @@ in that order, input hashes are keyed by role (never by file path), and nothing 
 parser.pointer); the human output passes every such string through _printable as a second layer.
 """
 
+import functools
 import hashlib
 import os
 import tempfile
-from importlib import resources
 
 from jsonschema import Draft202012Validator
 
@@ -37,21 +37,27 @@ def finding(code, severity, explanation, path="", rule=None, input_name=None, sa
             "rule": rule or None, "input": input_name, "sample": sample, "value": value, "witness_id": witness_id}
 
 
+def hash_text(hexdigest):
+    """How a SHA-256 is written in input_hashes."""
+    return "sha256:" + hexdigest
+
+
 def digest(data):
-    return "sha256:" + hashlib.sha256(data).hexdigest()
+    return hash_text(hashlib.sha256(data).hexdigest())
 
 
 class Result:
     """A result being built: the CLI adds hashes, findings and witnesses, then calls `finish`."""
 
-    def __init__(self, operation, direction=None):
-        self.operation, self.direction = operation, direction
+    def __init__(self, operation):
+        self.operation = operation
+        self.direction = DIRECTION if operation == "compatibility" else None
         self.findings, self.witnesses, self.notices = [], [], []
         self.input_hashes, self.details = {}, {}
         self.decision, self.policy_version = None, None
         self.current_input = None  # the role of the input being read, for an input or configuration error
 
-    def error(self, code, explanation, path="", input_name=None, rule=None):
+    def error(self, code, explanation, path="", *, input_name=None, rule=None):
         self.findings.append(finding(code, "error", explanation, path, rule, input_name))
         self.decision = "error"
 
@@ -104,19 +110,17 @@ class Result:
 
 
 def result_schema():
-    return parser.parse(resources.files("data_contracts").joinpath("schemas", "result.v1.json").read_bytes(),
-                        "json")
+    return envelope.packaged_schema("result.v1.json")
 
 
-_VALIDATOR = None
+@functools.cache
+def _validator():
+    return Draft202012Validator(result_schema())
 
 
 def check(value):
     """Raise ValueError (no value in the message) unless the result matches result.v1.json."""
-    global _VALIDATOR
-    if _VALIDATOR is None:
-        _VALIDATOR = Draft202012Validator(result_schema())
-    if not _VALIDATOR.is_valid(value):
+    if not _validator().is_valid(value):
         raise ValueError("the result does not match result.v1.json")
 
 
@@ -132,11 +136,13 @@ def to_human(value):
     title = value["operation"] + (f" ({value['direction']})" if value["direction"] else "")
     lines = [f"data-contract {title}", f"decision: {value['decision']} (exit {value['exit_code']})"]
     for item in value["findings"]:
-        where = " ".join(part for part in (
-            f"[{item['input']}]" if item["input"] else "",
-            f"sample {_printable(item['sample'])}" if item["sample"] is not None else "") if part)
+        where = ""
+        if item["input"]:
+            where += f" [{item['input']}]"
+        if item["sample"] is not None:
+            where += f" sample {_printable(item['sample'])}"
         rule = f" ({_printable(item['rule'])})" if item["rule"] else ""
-        text = (f"finding: {item['severity']} {item['code']}{' ' + where if where else ''} at "
+        text = (f"finding: {item['severity']} {item['code']}{where} at "
                 f"{_printable(item['path']) or '/'}{rule}: {item['explanation']}")
         if item["value"] is not None:
             text += f"; value {_printable(item['value'])}"

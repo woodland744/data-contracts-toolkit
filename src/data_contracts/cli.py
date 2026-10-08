@@ -37,22 +37,20 @@ def build_parser():
         sub.add_argument("--policy", help="the metadata policy (default: the built-in policy_version 1)")
         sub.add_argument("--format", choices=("human", "json"), default="human")
         sub.add_argument("--output", help="also write the JSON result here, atomically")
+        sub.add_argument("--indicators", help="the quality indicator manifest")
         return sub
 
     validate = command("validate", "check one contract envelope")
     validate.add_argument("contract")
-    validate.add_argument("--indicators", help="the quality indicator manifest")
     samples = command("check-samples", "check a contract, then validate every sample file below a directory")
     samples.add_argument("contract")
     samples.add_argument("directory")
-    samples.add_argument("--indicators")
     samples.add_argument("--verbose", action="store_true", help="show offending sample values (escaped)")
     compare = command("compatibility", "check that every payload valid under OLD is valid under NEW")
     compare.add_argument("old")
     compare.add_argument("new")
     compare.add_argument("--direction", choices=(results.DIRECTION,), default=results.DIRECTION)
     compare.add_argument("--samples", help="old payloads to build witnesses from")
-    compare.add_argument("--indicators")
     compare.add_argument("--verbose", action="store_true", help="show witnesses built from sample values")
     return top
 
@@ -72,7 +70,7 @@ def main(argv=None):
         try:
             results.write_atomically(args.output, results.to_json(value))
         except Exception:  # noqa: BLE001 - OSError, or anything else while writing: no partial file is left
-            failed = results.Result(args.operation, value["direction"])
+            failed = results.Result(args.operation)
             failed.input_hashes, failed.policy_version = value["input_hashes"], value["policy_version"]
             failed.error("output_unwritable", results.RUN_RULES["output_unwritable"], input_name="output")
             value = failed.finish()
@@ -81,7 +79,7 @@ def main(argv=None):
 
 
 def _internal_error(args, exc):
-    failed = results.Result(args.operation, results.DIRECTION if args.operation == "compatibility" else None)
+    failed = results.Result(args.operation)
     failed.error("internal_error", compatibility.COMPAT_RULES["internal_error"], rule=type(exc).__name__)
     return failed.finish()
 
@@ -95,13 +93,13 @@ def _emit(text):
 
 
 def run(args):
-    result = results.Result(args.operation, results.DIRECTION if args.operation == "compatibility" else None)
+    result = results.Result(args.operation)
     try:
         _run(args, result)
     except parser.InputError as exc:
-        result.error(exc.code, parser.RULES[exc.code], exc.pointer or "", result.current_input)
+        result.error(exc.code, parser.RULES[exc.code], exc.pointer, input_name=result.current_input)
     except envelope.ConfigError as exc:
-        result.error(exc.code, envelope.CONFIG_RULES[exc.code], exc.pointer or "", result.current_input)
+        result.error(exc.code, envelope.CONFIG_RULES[exc.code], exc.pointer, input_name=result.current_input)
     return result.finish()
 
 
@@ -152,7 +150,7 @@ def _run(args, result):
 def _check_samples(args, result, contract, policy):
     result.current_input = "samples"
     checked = payloads.check_samples(contract["schema"], args.directory, policy, args.verbose)
-    result.input_hashes["samples"] = {sample: None if hexdigest is None else "sha256:" + hexdigest
+    result.input_hashes["samples"] = {sample: None if hexdigest is None else results.hash_text(hexdigest)
                                       for sample, hexdigest in checked.digests}
     result.sample_findings(checked.findings)
     result.decision = checked.decision
@@ -169,17 +167,16 @@ def _compare(args, result, old, new, policy):
         result.current_input = "samples"
         hashes, ignored = {}, []
         for sample, path, regular in payloads.sample_files(args.samples):
+            hashes[sample] = None
             try:
-                if not regular:
-                    raise parser.InputError("not_regular_file", None)
-                raw = parser.read_file(path, policy.limits)
-                hashes[sample] = results.digest(raw)
-                value = parser.parse(raw, parser.kind_of(path), policy.limits)
+                if regular:
+                    raw = parser.read_file(path, policy.limits)
+                    hashes[sample] = results.digest(raw)
+                    samples.append(parser.parse(raw, parser.kind_of(path), policy.limits))
+                    continue
             except parser.InputError:
-                hashes.setdefault(sample, None)
-                ignored.append(sample)
-                continue
-            samples.append(value)
+                pass
+            ignored.append(sample)  # not a regular file, or not readable as JSON or YAML
         result.input_hashes["samples"] = hashes
         result.details["samples_ignored"] = ignored  # unreadable files: only witness material, never a verdict
     result.current_input = None

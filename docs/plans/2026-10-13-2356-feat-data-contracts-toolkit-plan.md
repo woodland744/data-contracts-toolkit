@@ -439,6 +439,25 @@ M5 decisions (implementer, autonomous, 2026-10-14):
   - **The gate** (`data_contracts/gate.py`, console script `data-contract-gate`) imports the standard library only (an AST test) and runs from a copy. It refuses duplicate keys (a duplicated `decision` would otherwise read as the last one), NaN, non-UTF-8, more than 64 MiB, any `result_version` but the integer 1, unknown keys, a decision not of the operation, an `exit_code` not of the decision, `--exit-code` disagreeing with `exit_code`, and a passing decision carrying a blocking finding. It passes only `valid` and `compatible`. Any exception, interrupts included, is a fail (exit 1).
   - **The consumer CI script** (`examples/ci-consumer/contract-gate.sh`) runs each step as `set +e; ( set -e; ... ); rc=$?; set -e`, gates each result with the command's exit code, runs every step, and exits 0 only if all passed. `tests/cli/test_ci_gate.py` puts a counting shim on `PATH` and fails each call in turn (exit 7, killed, or exit 0 without a passing result); the script must exit nonzero every time.
   - **Version.** `data_contracts.__version__` is the tool version in results; a test keeps it equal to `pyproject.toml`'s version field.
+  - **Simplify review (three sub-reviewers).** Applied:
+    - `Result` derives its direction from the operation.
+    - One packaged-schema loader (`envelope.packaged_schema`) is shared by the envelope and result schemas.
+    - `results.hash_text` writes every `sha256:` value.
+    - The result validator is built once (`functools.cache`).
+    - `--indicators` is declared once for all three commands.
+    - `Result.error` takes `input_name` and `rule` by keyword only.
+    - The `--samples` loop has no exception used for control flow.
+    - The human finding line is assembled plainly.
+    - The placeholder digest in `check_samples` is gone.
+
+    Skipped:
+    - Constants for decision and operation strings: they match the schema's enums, so this would be churn.
+    - A shared sample-reading helper for the worker and `--samples`: their error handling differs (the worker needs the unsupported-extension distinction).
+    - Lazy imports for `validate`: they save tens of milliseconds.
+    - Replaying recorded command outputs in `test_ci_gate.py`: real runs are the point of that test.
+    - A shared escape-formatting helper: `_printable` and `payloads.escape` deliberately differ on backslashes.
+    - Building `results.EXIT_CODES` from `compatibility.EXIT_CODES`: the explicit table is clearer.
+    - Replacing `current_input` with a context manager: it works, and the refactor touches every step.
 
 ### High-Level Technical Design
 
