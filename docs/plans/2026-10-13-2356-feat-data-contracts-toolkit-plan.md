@@ -463,6 +463,49 @@ M5 decisions (implementer, autonomous, 2026-10-14):
   - **The gate checks the step.** `--operation NAME` refuses a result of another operation, and `--input ROLE=FILE` (repeatable; roles `contract`, `old`, `new`, `policy`, `indicators`) refuses a result whose input hash for ROLE is not the SHA-256 of FILE. `contract-gate.sh` passes both for every step, so a passing result of another step or of other contract files cannot pass for this one. Arguments are parsed by hand (argparse would exit 2 and echo the value); a repeated, unknown or empty option is a fail.
   - **Exit 0-3 unconditionally.** `cli.main` wraps argument parsing, the run, result building and output in a last resort: any `BaseException` except `SystemExit(0)` (`--help`) prints one fixed line, `data-contract: internal_error: no result could be built or written (exit 3)`, and returns 3.
 
+M6 decisions (implementer, autonomous, 2026-10-14):
+
+- KTD41. **The release: wheel, smoke test, benchmark and streaming integration (U11, U12; refines KTD11, KTD12).**
+  - **No network, proven.**
+    - The wheel is built in a `builder` compose service. It is dev's image (same build target and tag), capped like dev, mounts only the repo, has profile `build`, and sets `network_mode: none`.
+    - `scripts/check_compose.py` accepts `network_mode` only as `none`, and only for the builder. Any other value, or `none` on another service, still fails. A test pins the builder's config.
+    - Each build first checks, inside the run, that the only interface is `lo` and that a connection to an outside address fails. The report records both.
+  - **Two builds, one hash.** `make wheel` (`scripts/build_wheel.sh`) exports HEAD twice: with `git archive`, and from a fresh `git clone --no-local`.
+    - Each export is copied into the container's own `/tmp`, because the workspace mount is NTFS, which keeps no file modes. There the modes are normalised to 644/755 and the umask to 022.
+    - Each export is then built with `python -m build --wheel --no-isolation`, with `PIP_NO_INDEX=1`.
+    - The two wheels must be byte-identical before one is copied to `dist/`. The report goes to `docs/evidence/raw/m6/wheel-<stamp>.json`.
+  - **SOURCE_DATE_EPOCH** is the commit time of the last commit touching `src/` or `pyproject.toml`, not of HEAD. A later commit that changes only docs or tests rebuilds the same bytes, so a consumer's pinned hash stays valid.
+  - **The wheel's name** is `data_contracts_toolkit-0.1.0-py3-none-any.whl`. The distribution is `data-contracts-toolkit`, normalised; the plan's `data_contracts-0.1.0` named the import package. Console scripts: `data-contract`, `data-contract-gate`.
+  - **Clean venv** (`make wheel-smoke`, `scripts/wheel_smoke.py`). The runtime dependencies come by hash from the new `requirements-runtime.lock`, compiled by `make lock` from `requirements-runtime.in`; the other two locks were unchanged by the regeneration. The wheel comes by its SHA-256, and a copy with one byte added is refused by the same hash.
+    - The smoke test runs from outside the checkout.
+    - It checks that the imported package is the venv's.
+    - It runs every example and the consumer CI script with their expected exit codes.
+  - **The consumer script** takes `--indicators MANIFEST`, passed to every step and to the gate as `--input indicators=...`.
+  - **Benchmark** (`make bench`, `scripts/bench.py`).
+    - Sets: small (10 fields plus `id`, 50 samples, 20 runs) and large (200 plus `id`, 2,000 samples, 5 runs), generated from fixed seeds into the container's `/tmp`. Every fifth sample has one wrongly typed value.
+    - Each operation runs in process through `cli.main`.
+    - The report gives min, median, inclusive nearest-rank p90 and max per operation, with the versions, the CPU limit, the sizes and a SHA-256 of the generated inputs. A test shows the same seed gives the same digest.
+    - There is no throughput target.
+  - **Release checklist.** `docs/evidence/release-checklist.md` maps R1-R19 and X1-X4. `tests/test_release_checklist.py` is two-sided: it checks for missing, extra and duplicate IDs, statuses, evidence links, and that X4 (hosted CI) stays pending. It also checks the requirement IDs against the plan.
+  - **Streaming integration** (its KTD77, branch `feat/v0.1.1-contracts` from `master`, never `master`). Deviations from U12's file list:
+    - The toolkit is pinned in a separate `requirements-contracts.lock`, constrained by streaming's `requirements.lock` and installed only into dev, so the runtime images are unchanged.
+    - The released contract is kept as `contracts/booking-event.baseline.contract.yaml`, with `contracts/quality-indicators.yaml` and `contracts/contract-samples/` beside it.
+    - The test is `tests/python/test_data_contract.py`, because pytest runs in dev, where the wheel is installed.
+    - The samples are stored as `.yaml` (JSON text), because streaming's fixture manifest hashes every JSON file under `contracts/`.
+  - **Simplify review (three sub-reviewers, findings in files).** Applied:
+    - The running-container check now allows `NetworkMode: none` only for the builder's service, as the config check does; a test covers both sides.
+    - The fresh clone is `--no-checkout`.
+    - The smoke test's checks have explicit keys and a `gated` flag instead of parsing their names.
+    - The benchmark lists its integer fields once and takes the median from `statistics`; the generated bytes are unchanged.
+    - The checklist rows are parsed once.
+    - In streaming: the Makefile comment order, and the script's own name in its usage text.
+
+    Skipped:
+    - A YAML anchor shared by dev and the builder: the rendered config is what the checks read, and two explicit blocks are clearer.
+    - A bind-mounted install in streaming's Dockerfile: the wheel is 50 KB.
+    - Caching or replaying the gate runs in tests: real runs are the point.
+    - A shared JSON-report helper for the scripts: they differ in encoding.
+
 ### High-Level Technical Design
 
 ```mermaid

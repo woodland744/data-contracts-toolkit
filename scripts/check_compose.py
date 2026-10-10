@@ -24,14 +24,16 @@ PROJECT = "dc-data-contracts-toolkit"
 PROJECT_NAME = re.compile(re.escape(PROJECT) + r"(-run-[a-z0-9]+-[0-9]{8}t[0-9]{6}z-[0-9a-f]{6})?(?![\s\S])")
 LABELS = {"jobs.team": "dc", "jobs.repo": "data-contracts-toolkit"}
 
-# KTD2: service -> profile. Both run as the host uid:gid.
-POLICY = {"dev": "tools", "oracle": "tools"}
-COMBINATIONS = {"dev": ["dev"], "oracle": ["oracle"], "tools": ["dev", "oracle"]}
+# KTD2: service -> profile. All run as the host uid:gid. The builder (KTD41) runs alone.
+POLICY = {"dev": "tools", "oracle": "tools", "builder": "build"}
+COMBINATIONS = {"dev": ["dev"], "oracle": ["oracle"], "tools": ["dev", "oracle"], "build": ["builder"]}
 BUDGET_CPUS = 3.0
 BUDGET_MIB = 5 * 1024
 
 # Only dev mounts the repo (workspace rule: runtime services never mount the repo root).
-REPO_MOUNT_SERVICES = {"dev"}
+REPO_MOUNT_SERVICES = {"dev", "builder"}
+# network_mode is a namespace key, refused except for this one value on these services: no network at all.
+NO_NETWORK_SERVICES = {"builder"}
 # KTD8: the oracle's mounts, exactly (repo-relative source, target), all read-only.
 ORACLE_MOUNTS = {("oracle", "/oracle/bin"), ("tests/compatibility-matrix", "/oracle/matrix")}
 
@@ -124,6 +126,8 @@ def check_top_level(fail, config, repo_root):
 def check_service_isolation(fail, name, svc, repo_root):
     for key in sorted(set(svc) - ALLOWED_KEYS):
         value = svc[key]
+        if key == "network_mode" and value == "none" and name in NO_NETWORK_SERVICES:
+            continue
         if key in NAMESPACE_KEYS:
             reason = "host_network" if key == "network_mode" and value == "host" else namespace_reason(value)
             fail(reason or "disallowed_key", f"{name} {key}: {value}")
@@ -208,11 +212,13 @@ def check_config(config, host, repo):
     return violations, totals
 
 
-def check_container_isolation(fail, name, hc, mounts, repo_root):
+def check_container_isolation(fail, name, hc, mounts, repo_root, service=None):
     if hc.get("Privileged"):
         fail("privileged", f"container {name}")
     for mode in NAMESPACE_MODES:
         value = hc.get(mode) or ""
+        if mode == "NetworkMode" and value == "none" and service in NO_NETWORK_SERVICES:
+            continue
         if mode == "NetworkMode" and value == "host":
             fail("host_network", f"container {name}")
         elif value not in PRIVATE_MODES and not (mode == "NetworkMode" and value.startswith(PROJECT)):
@@ -264,7 +270,7 @@ def check_containers(config, host, containers, processes):
             fail("container_restarted", f"{name} restarted {c['RestartCount']} time(s); memory.events were reset")
         if hc.get("MemorySwap") != mem:
             fail("swap_not_capped", f"{name} swap limit {hc.get('MemorySwap')} != memory limit {mem}")
-        check_container_isolation(fail, name, hc, c.get("Mounts") or [], host["repo_root"])
+        check_container_isolation(fail, name, hc, c.get("Mounts") or [], host["repo_root"], service)
 
         entry = processes.get(c["Id"])
         if not entry:

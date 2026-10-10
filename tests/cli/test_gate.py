@@ -174,6 +174,8 @@ def test_the_gate_checks_the_operation_and_the_input_files(produced, capsys):
     assert "the result's input hash for old is not the hash of the given file" in capsys.readouterr().err
     valid, _ = produced["valid"]
     assert gate_run(valid, "--operation", "validate", "--input", f"contract={V1}") == 0
+    assert gate_run(valid, "--input", f"contract={V1}", "--input", f"indicators={INDICATORS}") == 0
+    assert gate_run(valid, "--input", f"contract={V1}", "--input", f"indicators={V2}") == 1
     assert gate_run(valid, "--operation", "validate", "--input", f"contract={V2}") == 1
 
 

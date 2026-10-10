@@ -5,7 +5,8 @@ name: dc-data-contracts-toolkit
 #
 # Budget (KTD2): dev 1.00 CPU / 1280 MiB, oracle 0.20 CPU / 256 MiB; both together 1.20 CPUs and
 # 1536 MiB, within the track's 3 CPUs and 5 GiB, which scripts/check_compose.py enforces over every
-# running jobs.team=dc container. Swap is capped at the memory limit.
+# running jobs.team=dc container. Swap is capped at the memory limit. The builder (KTD41) is dev's
+# image with no network at all, for the offline wheel build; it runs alone (profile build).
 
 x-build-labels: &build-labels
   jobs.team: dc
@@ -34,6 +35,31 @@ services:
     mem_limit: 1280m
     memswap_limit: 1280m
     labels: *labels
+    working_dir: /workspace
+    environment:
+      TZ: UTC
+    volumes:
+      - .:/workspace
+
+  # The offline wheel build (KTD11, KTD41): dev's image and the repo mount, and no network at all
+  # (network_mode: none), so the build provably uses only what the image and the export hold.
+  builder:
+    build:
+      context: .
+      target: dev
+      args:
+        UID: "${UID:-1000}"
+        GID: "${GID:-1000}"
+      labels: *build-labels
+    image: dc-data-contracts-toolkit-dev:local
+    profiles: [build]
+    user: "${UID:-1000}:${GID:-1000}"
+    init: true
+    cpus: 1.00
+    mem_limit: 1280m
+    memswap_limit: 1280m
+    labels: *labels
+    network_mode: none
     working_dir: /workspace
     environment:
       TZ: UTC

@@ -1,0 +1,4 @@
+# The runtime dependencies of the wheel (pyproject.toml), for the clean-venv smoke test (make wheel-smoke).
+# Regenerate requirements-runtime.lock with `make lock`.
+jsonschema==4.26.0
+ruamel.yaml==0.19.1

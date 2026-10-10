@@ -174,11 +174,32 @@ def all_negatives():
 def test_the_live_config_has_one_capped_dev_service_and_the_oracle():
     """KTD2: dev at 1.00 CPU and 1280m with swap equal, run as the host user, mounting only the repo."""
     dev, oracle = VALID["services"]["dev"], VALID["services"]["oracle"]
-    assert set(VALID["services"]) == {"dev", "oracle"}
+    assert set(VALID["services"]) == {"dev", "oracle", "builder"}
     assert (float(dev["cpus"]), int(dev["mem_limit"]), int(dev["memswap_limit"])) == (1.0, 1280 * MIB, 1280 * MIB)
     assert (float(oracle["cpus"]), int(oracle["mem_limit"]), int(oracle["memswap_limit"])) == (0.2, 256 * MIB, 256 * MIB)
     assert dev["user"] == oracle["user"] == f"{HOST['uid']}:{HOST['gid']}"
     assert [(m["type"], m["source"], m["target"]) for m in dev["volumes"]] == [("bind", ROOT, "/workspace")]
+
+
+def test_the_builder_is_dev_without_any_network():
+    """KTD41: the offline wheel build runs in dev's image, capped like dev, with network_mode none."""
+    dev, builder = VALID["services"]["dev"], VALID["services"]["builder"]
+    assert builder["network_mode"] == "none" and "networks" not in builder
+    assert (builder["image"], builder["build"]["target"]) == (dev["image"], "dev")
+    assert (float(builder["cpus"]), int(builder["mem_limit"]), int(builder["memswap_limit"])) == (
+        1.0, 1280 * MIB, 1280 * MIB)
+    assert builder["profiles"] == ["build"] and builder["user"] == dev["user"]
+    assert [(m["type"], m["source"], m["target"]) for m in builder["volumes"]] == [("bind", ROOT, "/workspace")]
+
+
+def test_a_running_container_without_network_passes_only_as_the_builder(tmp_path):
+    for service, expected in (("builder", 0), ("dev", 1)):
+        containers, procs = running([service])
+        containers[0]["HostConfig"]["NetworkMode"] = "none"
+        (tmp_path / service).mkdir()
+        result = run(write_facts(tmp_path / service, VALID, containers, procs))
+        assert result.returncode == expected, result.stdout
+    assert "FAIL shared_namespace: container" in result.stdout and "NetworkMode: none" in result.stdout
 
 
 def test_live_config_passes(tmp_path):
@@ -186,6 +207,7 @@ def test_live_config_passes(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     assert "dev: 1.00 CPUs, 1280 MiB" in result.stdout
     assert "tools: 1.20 CPUs, 1536 MiB" in result.stdout
+    assert "build: 1.00 CPUs, 1280 MiB" in result.stdout
     assert "running dc total: 0.00 CPUs, 0 MiB" in result.stdout
     for reason in NEGATIVES:
         assert f"negative {reason}: failed as expected" in result.stdout
@@ -268,6 +290,10 @@ def test_the_required_negatives_are_the_rendered_overlays():
         ("oracle_mounts", lambda cfg: cfg["services"]["oracle"]["volumes"][0].update(read_only=False)),
         ("oracle_mounts", lambda cfg: cfg["services"]["oracle"]["volumes"].pop()),
         ("oracle_mounts", lambda cfg: cfg["services"]["oracle"]["volumes"][1].update(target="/oracle/bin2")),
+        ("host_network", svc("builder", network_mode="host")),
+        ("disallowed_key", svc("dev", network_mode="none")),
+        ("disallowed_key", svc("builder", network_mode="bridge")),
+        ("shared_namespace", svc("builder", network_mode="container:abc")),
     ],
 )
 def test_violation_fails_with_its_reason(tmp_path, reason, change):

@@ -24,10 +24,10 @@ UV := uv==0.13.0
 
 .PHONY: help build down facts check-compose check-compose-steps test-py test-py-steps test-host test-host-steps \
 	oracle-check oracle-check-steps evidence-header evidence-header-steps ci ci-steps \
-	lock m0-controls m0-controls-steps m1-controls m1-controls-steps m2-controls m2-controls-steps m3-controls m3-controls-steps m4-controls m4-controls-steps m5-controls m5-controls-steps doc-tables doc-tables-steps matrix matrix-steps matrix-report matrix-report-steps collect collect-steps pytest pytest-steps py py-steps
+	lock m0-controls m0-controls-steps m1-controls m1-controls-steps m2-controls m2-controls-steps m3-controls m3-controls-steps m4-controls m4-controls-steps m5-controls m5-controls-steps m6-controls m6-controls-steps wheel wheel-steps wheel-smoke wheel-smoke-steps bench bench-steps doc-tables doc-tables-steps matrix matrix-steps matrix-report matrix-report-steps collect collect-steps pytest pytest-steps py py-steps
 
 help:
-	@echo "build ci check-compose test-py test-host oracle-check m0-controls m1-controls m2-controls m3-controls m4-controls m5-controls matrix doc-tables collect lock down"
+	@echo "build ci check-compose test-py test-host oracle-check m0-controls m1-controls m2-controls m3-controls m4-controls m5-controls m6-controls wheel wheel-smoke bench matrix doc-tables collect lock down"
 
 build:
 	$(COMPOSE) --profile '*' build
@@ -97,7 +97,7 @@ lock:
 		--label jobs.team=dc --label jobs.repo=data-contracts-toolkit --user $(UID):$(GID) \
 		-e HOME=/tmp -v "$(CURDIR):/workspace" -w /workspace $(BASE_IMAGE) sh -c '\
 		pip install -q --user $(UV) && \
-		for name in requirements requirements-oracle; do \
+		for name in requirements requirements-oracle requirements-runtime; do \
 			/tmp/.local/bin/uv pip compile --quiet --generate-hashes --python-version 3.12 \
 				--python-platform x86_64-unknown-linux-gnu --no-header -o $$name.lock $$name.in || exit 1; \
 		done'
@@ -138,6 +138,26 @@ doc-tables:
 doc-tables-steps:
 	$(EXCLUSIVE) doc-tables -- $(DEV) python scripts/render_doc_tables.py
 
+# The reproducible wheel (KTD11, KTD41): two offline builds of HEAD in the builder service (no network),
+# from a git archive export and from a fresh clone's export; identical SHA-256 or the target fails.
+wheel:
+	$(RUN_PROJECT) wheel wheel-steps
+wheel-steps:
+	$(EXCLUSIVE) --starts builder wheel -- bash scripts/build_wheel.sh
+
+# The wheel in a clean venv in a fresh dev container: runtime dependencies hash-pinned from
+# requirements-runtime.lock, the wheel by its SHA-256, then every example through the installed commands.
+wheel-smoke:
+	$(RUN_PROJECT) smoke wheel-smoke-steps
+wheel-smoke-steps:
+	$(EXCLUSIVE) wheel-smoke -- $(DEV) python scripts/wheel_smoke.py $(RAW)/m6/wheel-smoke-$(STAMP).json
+
+# Timing over seeded small and large fixture sets (R19, KTD41): distributions, no throughput target.
+bench:
+	$(RUN_PROJECT) bench bench-steps
+bench-steps:
+	$(EXCLUSIVE) bench -- $(DEV) python scripts/bench.py $(RAW)/m6/bench-$(STAMP)
+
 # Mutation controls in a scratch clone of HEAD (scripts/m0_controls.sh), in a run project.
 m0-controls:
 	$(RUN_PROJECT) m0 m0-controls-steps
@@ -163,3 +183,7 @@ m5-controls:
 	$(RUN_PROJECT) m5 m5-controls-steps
 m5-controls-steps:
 	$(EXCLUSIVE) m5-controls -- bash scripts/m5_controls.sh
+m6-controls:
+	$(RUN_PROJECT) m6 m6-controls-steps
+m6-controls-steps:
+	$(EXCLUSIVE) m6-controls -- bash scripts/m6_controls.sh

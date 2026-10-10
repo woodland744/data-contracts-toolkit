@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A consuming repository's CI step (R16, KTD39): check a proposed contract change and fail closed.
 #
-#   contract-gate.sh OLD_CONTRACT NEW_CONTRACT [SAMPLES_DIRECTORY]
+#   contract-gate.sh [--indicators MANIFEST] OLD_CONTRACT NEW_CONTRACT [SAMPLES_DIRECTORY]
 #
 # Runs `data-contract validate` on NEW, `check-samples` on NEW (when samples are given) and `compatibility`
 # OLD -> NEW, each with --format json --output into a fresh private directory. Each step passes only when
@@ -18,8 +18,15 @@
 set -euo pipefail
 shopt -s inherit_errexit
 
+indicators=()
+gate_indicators=()
+if [ "${1:-}" = --indicators ] && [ $# -ge 2 ]; then
+  indicators=(--indicators "$2")
+  gate_indicators=("indicators=$2")
+  shift 2
+fi
 if [ $# -lt 2 ] || [ $# -gt 3 ]; then
-  echo "usage: contract-gate.sh OLD_CONTRACT NEW_CONTRACT [SAMPLES_DIRECTORY]" >&2
+  echo "usage: contract-gate.sh [--indicators MANIFEST] OLD_CONTRACT NEW_CONTRACT [SAMPLES_DIRECTORY]" >&2
   exit 2
 fi
 old=$1
@@ -56,11 +63,12 @@ step() {  # step NAME ROLE=FILE... -- OPERATION ARGS...: run data-contract, then
   fi
 }
 
-step validate "contract=$new" -- validate "$new"
+step validate "contract=$new" "${gate_indicators[@]}" -- validate "$new" "${indicators[@]}"
 if [ -n "$samples" ]; then
-  step check-samples "contract=$new" -- check-samples "$new" "$samples"
+  step check-samples "contract=$new" "${gate_indicators[@]}" -- check-samples "$new" "$samples" "${indicators[@]}"
 fi
-step compatibility "old=$old" "new=$new" -- compatibility "$old" "$new" --direction old-producer-to-new-consumer
+step compatibility "old=$old" "new=$new" "${gate_indicators[@]}" -- \
+  compatibility "$old" "$new" --direction old-producer-to-new-consumer "${indicators[@]}"
 
 expected=2
 if [ -n "$samples" ]; then

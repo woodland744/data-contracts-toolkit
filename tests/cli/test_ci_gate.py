@@ -134,6 +134,12 @@ def test_a_passing_result_of_another_step_or_file_fails_the_script(shim, contrac
     assert code == 1 and calls == PASSING_CALLS, (call, err)
 
 
+def test_the_indicator_manifest_is_passed_to_every_step(shim):
+    code, calls, err = contract_gate(shim, "--indicators", INDICATORS, V1, V2)
+    assert (code, calls) == (0, PASSING_CALLS[:4]), err
+    assert contract_gate(shim, V1, V2)[0] == 1  # the examples reference indicators: without the manifest, exit 3
+
+
 def test_wrong_usage_fails_and_the_work_directory_is_removed(shim, contracts):
     assert contract_gate(shim, contracts["v1"])[0] == 2
     contract_gate(shim, contracts["v1"], contracts["v2"])
