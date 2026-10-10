@@ -1,0 +1,167 @@
+bash scripts/run_project.sh ci ci-steps
+run_project: dc-data-contracts-toolkit-run-ci-20261018t204854z-257cd2
+make[1]: Entering directory '/work/projects/data-contracts-toolkit'
+docker compose --profile '*' build
+#0 building with "default" instance using docker driver
+
+#1 [dev internal] load build definition from Dockerfile
+#1 transferring dockerfile:
+#1 transferring dockerfile: 2.09kB 0.1s done
+#1 DONE 0.4s
+
+#2 [builder internal] load build definition from Dockerfile
+#2 transferring dockerfile: 2.09kB 0.0s done
+#2 DONE 0.7s
+
+#3 [oracle internal] load build definition from Dockerfile
+#3 transferring dockerfile: 2.09kB 0.0s done
+#3 DONE 0.5s
+
+#4 [dev internal] load metadata for docker.io/library/python:3.12-slim-trixie@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+#4 DONE 4.3s
+
+#5 [dev internal] load .dockerignore
+#5 ...
+
+#6 [builder internal] load .dockerignore
+#6 transferring context: 2B 0.0s done
+#6 DONE 0.5s
+
+#5 [dev internal] load .dockerignore
+#5 ...
+
+#7 [builder internal] load build context
+#7 DONE 0.0s
+
+#5 [dev internal] load .dockerignore
+#5 transferring context: 2B done
+#5 ...
+
+#8 [oracle internal] load .dockerignore
+#8 transferring context: 2B 0.0s done
+#8 DONE 0.9s
+
+#9 [oracle internal] load build context
+#9 DONE 0.0s
+
+#10 [oracle base 1/2] FROM docker.io/library/python:3.12-slim-trixie@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+#10 resolve docker.io/library/python:3.12-slim-trixie@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+#10 resolve docker.io/library/python:3.12-slim-trixie@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1 0.3s done
+#10 resolve docker.io/library/python:3.12-slim-trixie@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1 0.3s done
+#10 DONE 0.5s
+
+#5 [dev internal] load .dockerignore
+#5 DONE 1.3s
+
+#10 [dev base 1/2] FROM docker.io/library/python:3.12-slim-trixie@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+#10 resolve docker.io/library/python:3.12-slim-trixie@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1 0.3s done
+#10 DONE 0.5s
+
+#9 [oracle internal] load build context
+#9 transferring context: 15.48kB 0.0s done
+#9 DONE 0.5s
+
+#7 [builder internal] load build context
+#7 transferring context: 39B 0.0s done
+#7 DONE 0.8s
+
+#11 [dev internal] load build context
+#11 transferring context: 14.72kB done
+#11 DONE 1.0s
+
+#12 [dev dev 4/4] WORKDIR /workspace
+#12 CACHED
+
+#13 [builder dev 2/4] COPY requirements.lock /tmp/requirements.lock
+#13 CACHED
+
+#14 [builder dev 1/4] RUN apt-get update  && apt-get install -y --no-install-recommends locales=2.41-12+deb13u4  && printf 'en_US.UTF-8 UTF-8\ntr_TR.UTF-8 UTF-8\n' > /etc/locale.gen  && locale-gen  && rm -rf /var/lib/apt/lists/*
+#14 CACHED
+
+#15 [builder dev 3/4] RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements.lock && rm /tmp/requirements.lock
+#15 CACHED
+
+#16 [oracle oracle 1/5] COPY requirements-oracle.lock /tmp/requirements-oracle.lock
+#16 CACHED
+
+#17 [oracle oracle 2/5] RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements-oracle.lock && rm /tmp/requirements-oracle.lock  && mkdir /oracle
+#17 CACHED
+
+#18 [oracle oracle 4/5] RUN python /opt/oracle-manifest.py /opt/oracle-image.json /opt/oracle-env.json
+#18 CACHED
+
+#19 [oracle base 2/2] RUN groupadd -g "1000" app && useradd -u "1000" -g "1000" -m -d /home/app app
+#19 CACHED
+
+#20 [oracle oracle 3/5] COPY oracle/manifest.py /opt/oracle-manifest.py
+#20 CACHED
+
+#21 [oracle oracle 5/5] WORKDIR /oracle
+#21 CACHED
+
+#22 [oracle] exporting to image
+#22 exporting layers done
+#22 exporting manifest sha256:d649e0fc3551cb115692186cd014054ad6afae5f0266ac999ac6fb726c0afda1
+#22 exporting manifest sha256:d649e0fc3551cb115692186cd014054ad6afae5f0266ac999ac6fb726c0afda1 1.3s done
+#22 exporting config sha256:178cb8591f6d9eb59e570b5167a3e29f3c8ee0ef52011489e8fac12281e34759
+#22 exporting config sha256:178cb8591f6d9eb59e570b5167a3e29f3c8ee0ef52011489e8fac12281e34759 0.5s done
+#22 exporting attestation manifest sha256:d0c1c230da6973b52bff7f2cf7aca832a4df6cf8560e9582b7fbda99c5d16e29
+#22 exporting attestation manifest sha256:d0c1c230da6973b52bff7f2cf7aca832a4df6cf8560e9582b7fbda99c5d16e29 0.4s done
+#22 exporting manifest list sha256:ee3b0ddc7d08574b33c9859554f25b0f756766ec017978a98b528f3b8ab7d1ef 0.2s done
+#22 naming to docker.io/library/dc-data-contracts-toolkit-oracle:local
+#22 ...
+
+#23 [dev] exporting to image
+#23 exporting layers done
+#23 exporting manifest sha256:06498a27e949fc1cdb1f6423d68812905542c1932b1f441c1e443f83eb50a040 1.3s done
+#23 exporting config sha256:c6c3b4683b41824030a76f07829ab186abc18e28d88c232ba483180e496dfbfb 0.4s done
+#23 exporting attestation manifest sha256:1d70474a0472cb7ff872acaf4eb52642f4ab3931e38ca589bfee97486ae796f1 0.4s done
+#23 exporting manifest list sha256:e8762aea27f94454ef63739789e9f4a697ef44876b6b0338f2c2677d1a7babc6 0.2s done
+#23 naming to docker.io/library/dc-data-contracts-toolkit-dev:local 0.0s done
+#23 unpacking to docker.io/library/dc-data-contracts-toolkit-dev:local 0.0s done
+#23 DONE 2.7s
+
+#22 [oracle] exporting to image
+#22 naming to docker.io/library/dc-data-contracts-toolkit-oracle:local 0.1s done
+#22 unpacking to docker.io/library/dc-data-contracts-toolkit-oracle:local 0.0s done
+#22 DONE 2.7s
+
+#24 [builder] exporting to image
+#24 exporting layers done
+#24 exporting manifest sha256:9aac3faaab665b0fc05f469e2f88994adc516e7db554d40c921102b95c122fd2 1.4s done
+#24 exporting config sha256:f389bb9c74eb398fe5d12d51f33fe58a1106ccdb71944c9a4272aa3848779251 0.4s done
+#24 exporting attestation manifest sha256:10e40080387d922325eeb66fd9b9b05963192c0c5b5b627278e6322e02cc3099 0.4s done
+#24 exporting manifest list sha256:a121dcd9e8f7b2b6e2d635e7f308d51bf0947d50aefdd9a9d6fcd3b7bc66c0ad 0.2s done
+#24 naming to docker.io/library/dc-data-contracts-toolkit-dev:local 0.0s done
+#24 unpacking to docker.io/library/dc-data-contracts-toolkit-dev:local 0.0s done
+#24 DONE 2.7s
+
+#25 [dev] resolving provenance for metadata file
+#25 DONE 0.4s
+
+#26 [oracle] resolving provenance for metadata file
+#26 DONE 0.4s
+
+#27 [builder] resolving provenance for metadata file
+#27 DONE 0.0s
+ builder  Built
+ dev  Built
+ oracle  Built
+make check-compose-steps FACTS=docs/evidence/raw/m6/ci-5f720c4
+make[2]: Entering directory '/work/projects/data-contracts-toolkit'
+test -d docs/evidence/raw/m6/ci-5f720c4 || bash scripts/docker_facts.sh docs/evidence/raw/m6/ci-5f720c4
+bash scripts/run_exclusive.sh check-compose -- docker compose run --rm --no-deps dev python scripts/check_compose.py --facts docs/evidence/raw/m6/ci-5f720c4
+ Network dc-data-contracts-toolkit-run-ci-20261018t204854z-257cd2_default  Creating
+ Network dc-data-contracts-toolkit-run-ci-20261018t204854z-257cd2_default  Created
+ERROR reading facts: host.json: FileNotFoundError
+budget: 1.00 CPUs and 1280 MiB with the start (budget 3.00 CPUs, 5120 MiB)
+log: /work/projects/data-contracts-toolkit/docs/evidence/raw/check-compose-20261018T204908Z.log
+exit: 2
+make[2]: *** [Makefile:49: check-compose-steps] Error 2
+make[2]: Leaving directory '/work/projects/data-contracts-toolkit'
+make[1]: *** [Makefile:85: ci-steps] Error 2
+make[1]: Leaving directory '/work/projects/data-contracts-toolkit'
+run_project: tearing down dc-data-contracts-toolkit-run-ci-20261018t204854z-257cd2
+teardown: project dc-data-contracts-toolkit-run-ci-20261018t204854z-257cd2 has no containers, networks or volumes left
+run_project: dc-data-contracts-toolkit-run-ci-20261018t204854z-257cd2 torn down (exit 0); run exit 2
+make: *** [Makefile:83: ci] Error 2

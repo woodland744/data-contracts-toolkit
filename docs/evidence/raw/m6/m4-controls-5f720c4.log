@@ -1,0 +1,26 @@
+bash scripts/run_project.sh m4 m4-controls-steps
+run_project: dc-data-contracts-toolkit-run-m4-20261018t205243z-2dc105
+make[1]: Entering directory '/work/projects/data-contracts-toolkit'
+bash scripts/run_exclusive.sh m4-controls -- bash scripts/m4_controls.sh
+ok: planted-null-removal-ignored fails at: r4: counterexample at /s (evaluator said compatible)
+ok: planted-required-added-ignored fails at: c1: counterexample at /b (evaluator said compatible)
+ok: planted-upper-bound-ignored fails at: t4: counterexample at /n (evaluator said compatible)
+ok: planted-unsupported-dropped fails at: kw-allOf: recorded codes are of class compatible, the matrix expects review_required
+ok: planted-incompatible-expectation fails at: t6: no counterexample in the oracle's pool (the matrix says incompatible)
+ok: mounts-in-kernel-trees-ignored fails at: FAIL: a src/ mount under /dev/shm
+ok: python-env-ignored fails at: FAIL: a PYTHON* variable
+ok: isolation-flag-ignored fails at: FAIL: the check run without -I
+ok: planted-enum-contraction-compatible fails at: h1: counterexample at /c (evaluator said compatible)
+ok: planted-bound-check-missing fails at: j1: counterexample at /n (evaluator said compatible)
+ok: planted-additional-true-ignored fails at: b1: counterexample at /note (evaluator said compatible)
+ok: walk-ignores-unknown-files fails at: FAIL: a src/ module renamed outside /oracle
+ok: walk-ignores-changed-content fails at: FAIL: an image file replaced by a src/ module
+ok: walk-allows-anything-in-oracle fails at: FAIL: a src/ module renamed inside /oracle
+m4_controls: passed (every mutation failed its guarding check at the assertion under test)
+budget: 1.00 CPUs and 1280 MiB with the start (budget 3.00 CPUs, 5120 MiB)
+log: /work/projects/data-contracts-toolkit/docs/evidence/raw/m4-controls-20261018T205244Z.log
+exit: 0
+make[1]: Leaving directory '/work/projects/data-contracts-toolkit'
+run_project: tearing down dc-data-contracts-toolkit-run-m4-20261018t205243z-2dc105
+teardown: project dc-data-contracts-toolkit-run-m4-20261018t205243z-2dc105 has no containers, networks or volumes left
+run_project: dc-data-contracts-toolkit-run-m4-20261018t205243z-2dc105 torn down (exit 0); run exit 0

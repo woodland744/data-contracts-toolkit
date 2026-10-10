@@ -1,0 +1,26 @@
+bash scripts/run_project.sh m3 m3-controls-steps
+run_project: dc-data-contracts-toolkit-run-m3-20261018t205031z-0c65e1
+make[1]: Entering directory '/work/projects/data-contracts-toolkit'
+bash scripts/run_exclusive.sh m3-controls -- bash scripts/m3_controls.sh
+ok: truncation-off-by-one fails at: assert payloads.render_value(value) == expected
+ok: required-value-shown fails at: assert loud[("missing-currency.json", "/currency", "required")].value is None  # nothing to show
+ok: extension-before-file-type fails at: assert rows(payloads.check_samples(schema, tmp_path)) == [
+ok: required-names-collapse fails at: assert [(f.path, f.rule) for f in found] == [("/<?14>", "required"), ("/<?15>", "required")]
+ok: directories-not-counted fails at: assert err is not None and (err.code, err.exit_code) == ("too_many_samples", 3)
+ok: patterns-not-compiled fails at: assert [(f.code, f.path) for f in result.findings] == expected
+ok: deadline-removed fails at: assert report is not None and report.get("rows") == [["a-slow.json", "", "sample_validation_timeout", "500"]], report
+ok: timeout-counted-as-valid fails at: assert (report["decision"], report["exit"], report["deadlines"]) == ("review_required", 2, [500, 60000])
+ok: killed-worker-reused fails at: assert report is not None and report.get("rows") == [["a-slow.json", "", "sample_validation_timeout", "500"]], report
+ok: total-deadline-ignored fails at: assert report is not None and report.get("rows") == [
+ok: enum-compared-by-value fails at: assert (found == []) == matches, schema
+ok: dead-worker-reused fails at: assert rows(result) == [["a.json", "", "sample_validation_aborted", "worker_exit"]]
+ok: worker-catches-only-recursion fails at: assert result.findings[0].rule in ("error", "PatternError")
+ok: enum-scanned-linearly fails at: assert run_child(samples, timeout=10, schema=write_schema(tmp_path / "schema.json", wide)) == ("2000 8000", 0)
+m3_controls: passed (every mutation failed its guarding test at the assertion under test)
+budget: 1.00 CPUs and 1280 MiB with the start (budget 3.00 CPUs, 5120 MiB)
+log: /work/projects/data-contracts-toolkit/docs/evidence/raw/m3-controls-20261018T205032Z.log
+exit: 0
+make[1]: Leaving directory '/work/projects/data-contracts-toolkit'
+run_project: tearing down dc-data-contracts-toolkit-run-m3-20261018t205031z-0c65e1
+teardown: project dc-data-contracts-toolkit-run-m3-20261018t205031z-0c65e1 has no containers, networks or volumes left
+run_project: dc-data-contracts-toolkit-run-m3-20261018t205031z-0c65e1 torn down (exit 0); run exit 0

@@ -1,0 +1,26 @@
+bash scripts/run_project.sh smoke wheel-smoke-steps
+run_project: dc-data-contracts-toolkit-run-smoke-20261018t211335z-e497e2
+make[1]: Entering directory '/work/projects/data-contracts-toolkit'
+bash scripts/run_exclusive.sh wheel-smoke -- docker compose run --rm --no-deps dev python scripts/wheel_smoke.py docs/evidence/raw/m6/wheel-smoke-20261018T211335Z.json
+ok: the version (expected 0.1.0, observed 0.1.0)
+ok: data-contract validate v1 (expected 0, observed 0)
+ok: data-contract-gate on validate v1 (expected 0, observed 0)
+ok: data-contract check-samples (three invalid payloads) (expected 1, observed 1)
+ok: data-contract-gate on check-samples (three invalid payloads) (expected 1, observed 1)
+ok: data-contract compatibility v1 -> v2 (expected 0, observed 0)
+ok: data-contract-gate on compatibility v1 -> v2 (expected 0, observed 0)
+ok: data-contract compatibility v2 -> v1 (expected 1, observed 1)
+ok: data-contract-gate on compatibility v2 -> v1 (expected 1, observed 1)
+ok: data-contract validate without the manifest (expected 3, observed 3)
+ok: data-contract-gate on validate without the manifest (expected 1, observed 1)
+ok: data-contract a bad command line (expected 3, observed 3)
+ok: contract-gate.sh, compatible change (expected 0, observed 0)
+ok: contract-gate.sh, breaking change (expected 1, observed 1)
+wheel_smoke: 20/20 checks; docs/evidence/raw/m6/wheel-smoke-20261018T211335Z.json
+budget: 1.00 CPUs and 1280 MiB with the start (budget 3.00 CPUs, 5120 MiB)
+log: /work/projects/data-contracts-toolkit/docs/evidence/raw/wheel-smoke-20261018T211335Z.log
+exit: 0
+make[1]: Leaving directory '/work/projects/data-contracts-toolkit'
+run_project: tearing down dc-data-contracts-toolkit-run-smoke-20261018t211335z-e497e2
+teardown: project dc-data-contracts-toolkit-run-smoke-20261018t211335z-e497e2 has no containers, networks or volumes left
+run_project: dc-data-contracts-toolkit-run-smoke-20261018t211335z-e497e2 torn down (exit 0); run exit 0

@@ -1,0 +1,23 @@
+bash scripts/run_project.sh bench bench-steps
+run_project: dc-data-contracts-toolkit-run-bench-20261018t211353z-c20698
+make[1]: Entering directory '/work/projects/data-contracts-toolkit'
+bash scripts/run_exclusive.sh bench -- docker compose run --rm --no-deps dev python scripts/bench.py docs/evidence/raw/m6/bench-20261018T211353Z
+ Network dc-data-contracts-toolkit-run-bench-20261018t211353z-c20698_default  Creating
+ Network dc-data-contracts-toolkit-run-bench-20261018t211353z-c20698_default  Created
+bench: small done
+bench: large done
+| Set | Fields | Samples | Operation | Runs | Min s | Median s | p90 s | Max s |
+|---|---|---|---|---|---|---|---|---|
+| small | 11 | 50 | validate | 20 | 0.0032 | 0.0034 | 0.0035 | 0.0048 |
+| small | 11 | 50 | check-samples | 20 | 0.0795 | 0.0825 | 0.0845 | 0.5128 |
+| small | 11 | 50 | compatibility | 20 | 0.0061 | 0.0064 | 0.0065 | 0.0069 |
+| large | 201 | 2000 | validate | 5 | 0.0376 | 0.0396 | 0.0403 | 0.0403 |
+| large | 201 | 2000 | check-samples | 5 | 2.3193 | 2.3459 | 2.4015 | 2.4015 |
+| large | 201 | 2000 | compatibility | 5 | 0.0831 | 0.0844 | 0.0929 | 0.0929 |
+budget: 1.00 CPUs and 1280 MiB with the start (budget 3.00 CPUs, 5120 MiB)
+log: /work/projects/data-contracts-toolkit/docs/evidence/raw/bench-20261018T211353Z.log
+exit: 0
+make[1]: Leaving directory '/work/projects/data-contracts-toolkit'
+run_project: tearing down dc-data-contracts-toolkit-run-bench-20261018t211353z-c20698
+teardown: project dc-data-contracts-toolkit-run-bench-20261018t211353z-c20698 has no containers, networks or volumes left
+run_project: dc-data-contracts-toolkit-run-bench-20261018t211353z-c20698 torn down (exit 0); run exit 0

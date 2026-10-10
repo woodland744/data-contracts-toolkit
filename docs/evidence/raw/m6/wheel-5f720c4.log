@@ -1,0 +1,20 @@
+bash scripts/run_project.sh wheel wheel-steps
+run_project: dc-data-contracts-toolkit-run-wheel-20261018t211330z-c5e0d0
+make[1]: Entering directory '/work/projects/data-contracts-toolkit'
+bash scripts/run_exclusive.sh --starts builder wheel -- bash scripts/build_wheel.sh
+* Getting build dependencies for wheel...
+* Building wheel...
+Successfully built data_contracts_toolkit-0.1.0-py3-none-any.whl
+wheel_build: data_contracts_toolkit-0.1.0-py3-none-any.whl sha256 9abb3144b0a1e5036a147f633fbfebc5e21d432353ef32811c5da03e2bc102e8
+Successfully built data_contracts_toolkit-0.1.0-py3-none-any.whl
+* Getting build dependencies for wheel...
+* Building wheel...
+wheel_build: data_contracts_toolkit-0.1.0-py3-none-any.whl sha256 9abb3144b0a1e5036a147f633fbfebc5e21d432353ef32811c5da03e2bc102e8
+wheel_build: dist/data_contracts_toolkit-0.1.0-py3-none-any.whl sha256 9abb3144b0a1e5036a147f633fbfebc5e21d432353ef32811c5da03e2bc102e8 (two builds identical; report docs/evidence/raw/m6/wheel-20261018T211330Z.json)
+budget: 1.00 CPUs and 1280 MiB with the start (budget 3.00 CPUs, 5120 MiB)
+log: /work/projects/data-contracts-toolkit/docs/evidence/raw/wheel-20261018T211330Z.log
+exit: 0
+make[1]: Leaving directory '/work/projects/data-contracts-toolkit'
+run_project: tearing down dc-data-contracts-toolkit-run-wheel-20261018t211330z-c5e0d0
+teardown: project dc-data-contracts-toolkit-run-wheel-20261018t211330z-c5e0d0 has no containers, networks or volumes left
+run_project: dc-data-contracts-toolkit-run-wheel-20261018t211330z-c5e0d0 torn down (exit 0); run exit 0
