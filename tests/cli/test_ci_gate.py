@@ -31,6 +31,10 @@ if [ "$count" = "${{FAULT_CALL:-0}}" ]; then
     exit) exit 7 ;;
     kill) kill -9 $$ ;;
     noop) exit 0 ;;
+    other)
+      out=""; prev=""
+      for arg in "$@"; do [ "$prev" = "--output" ] && out=$arg; prev=$arg; done
+      exec "$PYTHON" -m data_contracts validate "$OTHER_CONTRACT" --format json --output "$out" ;;
     version2)
       out=""; prev=""
       for arg in "$@"; do [ "$prev" = "--output" ] && out=$arg; prev=$arg; done
@@ -53,13 +57,13 @@ def shim(tmp_path):
     return directory
 
 
-def contract_gate(shim, *args, fault=None, call=0):
+def contract_gate(shim, *args, fault=None, call=0, other=None):
     """(exit code, the calls made, stderr) of one run of the script with the indicator manifest built in."""
     (shim / "calls").write_bytes(b"0\n")
     (shim / "log").write_bytes(b"")
     env = dict(os.environ, PATH=f"{shim}:{os.environ['PATH']}", PYTHON=sys.executable,
                PYTHONPATH=str(REPO / "src"), SHIM_DIR=str(shim), FAULT=fault or "", FAULT_CALL=str(call),
-               TMPDIR=str(shim))
+               TMPDIR=str(shim), OTHER_CONTRACT=str(other or ""))
     done = subprocess.run(["bash", str(SCRIPT), *map(str, args)], capture_output=True, env=env, timeout=300)
     calls = [line.split(" ", 1)[1] for line in (shim / "log").read_bytes().decode("ascii").split("\n") if line]
     return done.returncode, calls, done.stderr.decode("utf-8", "replace")
@@ -118,6 +122,16 @@ def test_a_command_that_exits_0_without_a_passing_result_fails_the_script(shim, 
     code, calls, _ = contract_gate(shim, contracts["v1"], contracts["v2"], contracts["samples"], fault=fault,
                                    call=call)
     assert code == 1 and calls == PASSING_CALLS, (fault, call)
+
+
+@pytest.mark.parametrize(("call", "other"), [(1, "v1"), (3, "v2"), (5, "v2")],
+                         ids=["validate-of-old", "check-samples-replaced-by-validate", "compatibility-replaced"])
+def test_a_passing_result_of_another_step_or_file_fails_the_script(shim, contracts, call, other):
+    """The faulted call writes a valid `validate` result: of the wrong contract (call 1), or of the wrong
+    operation (calls 3 and 5). The gate's --operation and --input checks must refuse it."""
+    code, calls, err = contract_gate(shim, contracts["v1"], contracts["v2"], contracts["samples"], fault="other",
+                                     call=call, other=contracts[other])
+    assert code == 1 and calls == PASSING_CALLS, (call, err)
 
 
 def test_wrong_usage_fails_and_the_work_directory_is_removed(shim, contracts):

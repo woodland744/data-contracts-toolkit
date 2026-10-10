@@ -459,6 +459,10 @@ M5 decisions (implementer, autonomous, 2026-10-14):
     - Building `results.EXIT_CODES` from `compatibility.EXIT_CODES`: the explicit table is clearer.
     - Replacing `current_input` with a context manager: it works, and the refactor touches every step.
 
+- KTD40. **M5 review P3s (team lead, 2026-10-14).**
+  - **The gate checks the step.** `--operation NAME` refuses a result of another operation, and `--input ROLE=FILE` (repeatable; roles `contract`, `old`, `new`, `policy`, `indicators`) refuses a result whose input hash for ROLE is not the SHA-256 of FILE. `contract-gate.sh` passes both for every step, so a passing result of another step or of other contract files cannot pass for this one. Arguments are parsed by hand (argparse would exit 2 and echo the value); a repeated, unknown or empty option is a fail.
+  - **Exit 0-3 unconditionally.** `cli.main` wraps argument parsing, the run, result building and output in a last resort: any `BaseException` except `SystemExit(0)` (`--help`) prints one fixed line, `data-contract: internal_error: no result could be built or written (exit 3)`, and returns 3.
+
 ### High-Level Technical Design
 
 ```mermaid

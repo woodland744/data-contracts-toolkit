@@ -382,3 +382,14 @@ def test_human_rendering_escapes_every_string_it_is_given():
     text = results.to_human(value)
     assert all(0x20 <= ord(c) <= 0x7E or c == "\n" for c in text)
     assert text.count("x\\u001b]0;\\u0007\\u2028\\u0085\\U0001f600") == 4
+
+
+@pytest.mark.parametrize("error", [_Boom, KeyboardInterrupt, SystemExit, MemoryError])
+def test_exit_3_holds_even_when_no_result_can_be_built(capsys, monkeypatch, error):
+    """The last resort: finish() always raises (so no error result can be built either)."""
+    def always(self):
+        raise error(CANARY) if error is not SystemExit else error(1)
+    monkeypatch.setattr(results.Result, "finish", always)
+    assert cli.main(["validate", str(V1)]) == 3
+    captured = capsys.readouterr()
+    assert captured.out == "" and captured.err == cli.LAST_RESORT + "\n"

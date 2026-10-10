@@ -163,3 +163,25 @@ def test_the_gate_fails_a_duplicated_key_that_would_hide_the_decision(produced, 
     path.write_bytes(text.replace('"decision": "compatible"', '"decision": "error", "decision": "compatible"')
                      .encode("ascii"))
     assert gate_run(path) == 1
+
+
+def test_the_gate_checks_the_operation_and_the_input_files(produced, capsys):
+    path, _ = produced["compatible"]
+    assert gate_run(path, "--operation", "compatibility", "--input", f"old={V1}", "--input", f"new={V2}") == 0
+    assert gate_run(path, "--operation", "validate") == 1
+    assert "the result is not of the operation validate" in capsys.readouterr().err
+    assert gate_run(path, "--input", f"old={V2}", "--input", f"new={V2}") == 1
+    assert "the result's input hash for old is not the hash of the given file" in capsys.readouterr().err
+    valid, _ = produced["valid"]
+    assert gate_run(valid, "--operation", "validate", "--input", f"contract={V1}") == 0
+    assert gate_run(valid, "--operation", "validate", "--input", f"contract={V2}") == 1
+
+
+@pytest.mark.parametrize("extra", [
+    ["--operation"], ["--operation", "deploy"], ["--operation", "validate", "--operation", "validate"],
+    ["--input", "samples=x"], ["--input", "old"], ["--input", "old="], ["--input", "old=a", "--input", "old=a"],
+    ["--input", "old=/nonexistent/file"], ["--exit-code", "0", "--exit-code", "0"], ["--frobnicate", "x"],
+], ids=["missing-value", "unknown-operation", "repeated-operation", "unknown-role", "no-file", "empty-file",
+        "repeated-role", "unreadable-file", "repeated-exit-code", "unknown-flag"])
+def test_the_gate_fails_bad_arguments(produced, extra):
+    assert gate_run(produced["compatible"][0], *extra) == 1

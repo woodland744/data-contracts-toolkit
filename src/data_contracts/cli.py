@@ -55,13 +55,35 @@ def build_parser():
     return top
 
 
+LAST_RESORT = "data-contract: internal_error: no result could be built or written (exit 3)"
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     try:
-        args = build_parser().parse_args(argv)
-    except UsageError:
-        print(f"data-contract: usage_error: {results.RUN_RULES['usage_error']}", file=sys.stderr)
-        return parser.EXIT_CODE
+        try:
+            args = build_parser().parse_args(argv)
+        except UsageError:
+            print(f"data-contract: usage_error: {results.RUN_RULES['usage_error']}", file=sys.stderr)
+            return parser.EXIT_CODE
+        return _main(args)
+    except SystemExit as stop:
+        if stop.code == 0:  # --help
+            raise
+        return _last_resort()
+    except BaseException:  # noqa: BLE001 - last resort, interrupts included: the exit code is still 0-3
+        return _last_resort()
+
+
+def _last_resort():
+    try:
+        print(LAST_RESORT, file=sys.stderr)
+    except BaseException:  # noqa: BLE001
+        pass
+    return parser.EXIT_CODE
+
+
+def _main(args):
     try:
         value = run(args)
     except Exception as exc:  # noqa: BLE001 - never Python's exit 1; the type name only (KTD38)

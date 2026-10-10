@@ -6,7 +6,9 @@
 # Runs `data-contract validate` on NEW, `check-samples` on NEW (when samples are given) and `compatibility`
 # OLD -> NEW, each with --format json --output into a fresh private directory. Each step passes only when
 # the command exits 0 AND `data-contract-gate` passes the result it wrote, cross-checked against that exit
-# code. Every step runs (so the log shows them all); the script exits 0 only if every step passed.
+# code, the step's operation and the hashes of the step's contract files (so a result of another step or of
+# other files cannot pass). Every step runs (so the log shows them all); the script exits 0 only if every
+# step passed.
 #
 # Fail-closed rules (workspace CLAUDE.md, "Shell errexit traps"): each step runs as
 # `set +e; ( set -e; ... ); rc=$?; set -e`, never inside `if`/`&&`/`||`/`!` (which turn errexit off), and no
@@ -29,8 +31,13 @@ trap 'rm -rf -- "$work"' EXIT   # only the directory this run created
 failed=0
 steps=0
 
-step() {  # step NAME ARGS...: run data-contract ARGS, then gate its result with its exit code
-  local name=$1 rc gate_rc
+step() {  # step NAME ROLE=FILE... -- OPERATION ARGS...: run data-contract, then gate its result
+  local name=$1 rc gate_rc inputs=()
+  shift
+  while [ "$1" != -- ]; do
+    inputs+=(--input "$1")
+    shift
+  done
   shift
   steps=$((steps + 1))
   set +e
@@ -38,7 +45,7 @@ step() {  # step NAME ARGS...: run data-contract ARGS, then gate its result with
   rc=$?
   set -e
   set +e
-  ( set -e; data-contract-gate "$work/$name.json" --exit-code "$rc" )
+  ( set -e; data-contract-gate "$work/$name.json" --exit-code "$rc" --operation "$1" "${inputs[@]}" )
   gate_rc=$?
   set -e
   if [ "$rc" -eq 0 ] && [ "$gate_rc" -eq 0 ]; then
@@ -49,11 +56,11 @@ step() {  # step NAME ARGS...: run data-contract ARGS, then gate its result with
   fi
 }
 
-step validate validate "$new"
+step validate "contract=$new" -- validate "$new"
 if [ -n "$samples" ]; then
-  step check-samples check-samples "$new" "$samples"
+  step check-samples "contract=$new" -- check-samples "$new" "$samples"
 fi
-step compatibility compatibility "$old" "$new" --direction old-producer-to-new-consumer
+step compatibility "old=$old" "new=$new" -- compatibility "$old" "$new" --direction old-producer-to-new-consumer
 
 expected=2
 if [ -n "$samples" ]; then

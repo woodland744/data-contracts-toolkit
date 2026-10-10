@@ -119,7 +119,7 @@ control gate-passes-review src/data_contracts/gate.py \
 
 # The consumer CI script (examples/ci-consumer/contract-gate.sh)
 control script-skips-the-gate examples/ci-consumer/contract-gate.sh \
-  '  ( set -e; data-contract-gate "$work/$name.json" --exit-code "$rc" )
+  '  ( set -e; data-contract-gate "$work/$name.json" --exit-code "$rc" --operation "$1" "${inputs[@]}" )
   gate_rc=$?' \
   '  gate_rc=0' \
   "$S::test_a_command_that_exits_0_without_a_passing_result_fails_the_script[1-noop]" \
@@ -137,6 +137,39 @@ control script-ignores-failed-steps examples/ci-consumer/contract-gate.sh \
   'if false; then' \
   "$S::test_a_breaking_or_review_change_fails[review]" \
   'assert code == 1 and calls == PASSING_CALLS'
+
+# The M5 review's P3s (KTD40): the gate checks the step's operation and files; exit 0-3 holds unconditionally
+control gate-ignores-operation src/data_contracts/gate.py \
+  '    if step_operation is not None and step_operation != operation:' \
+  '    if False:' \
+  "$G::test_the_gate_checks_the_operation_and_the_input_files" \
+  'assert gate_run(path, "--operation", "validate") == 1'
+
+control gate-ignores-input-files src/data_contracts/gate.py \
+  '        if value["input_hashes"].get(role) != expected:' \
+  '        if False:' \
+  "$G::test_the_gate_checks_the_operation_and_the_input_files" \
+  'assert gate_run(path, "--input", f"old={V2}", "--input", f"new={V2}") == 1'
+
+control script-drops-the-operation examples/ci-consumer/contract-gate.sh \
+  '--exit-code "$rc" --operation "$1" "${inputs[@]}" )' \
+  '--exit-code "$rc" "${inputs[@]}" )' \
+  "$S::test_a_passing_result_of_another_step_or_file_fails_the_script[check-samples-replaced-by-validate]" \
+  'assert code == 1 and calls == PASSING_CALLS, (call, err)'
+
+control script-drops-the-input-files examples/ci-consumer/contract-gate.sh \
+  '    inputs+=(--input "$1")' \
+  '    true' \
+  "$S::test_a_passing_result_of_another_step_or_file_fails_the_script[validate-of-old]" \
+  'assert code == 1 and calls == PASSING_CALLS, (call, err)'
+
+control no-last-resort src/data_contracts/cli.py \
+  '    except BaseException:  # noqa: BLE001 - last resort, interrupts included: the exit code is still 0-3
+        return _last_resort()' \
+  '    except BaseException:  # noqa: BLE001 - last resort, interrupts included: the exit code is still 0-3
+        raise' \
+  "$L::test_exit_3_holds_even_when_no_result_can_be_built[_Boom]" \
+  'assert cli.main(["validate", str(V1)]) == 3'
 
 [ "$failures" -eq 0 ] || { echo "m5_controls: $failures control(s) did not fail as required" >&2; exit 1; }
 echo "m5_controls: passed (every mutation failed its guarding test at the assertion under test)"

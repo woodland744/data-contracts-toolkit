@@ -9,7 +9,7 @@ bash contract-gate.sh contracts/booking-event.v1.yaml contracts/booking-event.ya
 
 Each step (`validate`, then `check-samples` when samples are given, then `compatibility`) writes its JSON
 result into a fresh private directory, and passes only when the command exits 0 and the gate passes the
-result with that exit code. The script runs every step, reports each one, and exits 0 only when all passed.
+result with that exit code, the step's operation and the hashes of the step's contract files. The script runs every step, reports each one, and exits 0 only when all passed.
 
 A pipeline that only needs the exit code can rely on it directly, also through a pipe:
 

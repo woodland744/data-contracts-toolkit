@@ -1,14 +1,18 @@
 """The consumer gate (R16; KTD10, KTD39): passes a data-contract result only when it proves a pass.
 
-  python -m data_contracts.gate RESULT.json [--exit-code N]      (or data-contract-gate, or a copy of this file)
+  python -m data_contracts.gate RESULT.json [--exit-code N] [--operation NAME] [--input ROLE=FILE]...
+                                                                   (or data-contract-gate, or a copy of this file)
 
 It uses the standard library only and imports nothing from the package, so a consumer can vendor this one
 file. It fails closed: exit 0 only for a well-formed result with result_version 1 whose decision is valid or
 compatible, with no blocking finding, and whose exit_code (and the command's own exit code, when given with
---exit-code) is 0. Anything else exits 1 with one line saying why, naming the rule and never echoing a value
+--exit-code) is 0. With --operation, the result must be of that operation; with --input ROLE=FILE, the result's
+input hash for ROLE (contract, old, new, policy, indicators) must be the SHA-256 of FILE, so a result of another
+step or of other files cannot pass for this one. Anything else exits 1 with one line saying why, naming the rule and never echoing a value
 from the file: an unreadable or malformed file, another result_version, any other decision, or a disagreement.
 """
 
+import hashlib
 import json
 import sys
 
@@ -25,6 +29,8 @@ SEVERITIES = {"invalid", "incompatible", "review_required", "error", "info", "me
 PASSING = {"valid", "compatible"}
 BLOCKING = {"invalid", "incompatible", "review_required", "error"}
 DIRECTION = "old-producer-to-new-consumer"
+INPUT_ROLES = {"contract", "old", "new", "policy", "indicators"}
+USAGE = "usage: gate RESULT.json [--exit-code N] [--operation NAME] [--input ROLE=FILE]..."
 
 
 class Refused(Exception):
@@ -66,8 +72,41 @@ def _is_int(value):
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def judge(value, exit_code=None):
-    """The decision when the result passes; raise Refused otherwise."""
+def arguments(argv):
+    """(result path, exit code or None, operation or None, {role: file}) from the command line."""
+    if not argv:
+        raise Refused(USAGE)
+    path, rest = argv[0], argv[1:]
+    exit_code, operation, inputs = None, None, {}
+    while rest:
+        if len(rest) < 2:
+            raise Refused(USAGE)
+        flag, given, rest = rest[0], rest[1], rest[2:]
+        if flag == "--exit-code" and exit_code is None and given.isascii() and given.isdigit() and len(given) <= 3:
+            exit_code = int(given)
+        elif flag == "--operation" and operation is None and given in OPERATIONS:
+            operation = given
+        elif flag == "--input" and given.partition("=")[0] in INPUT_ROLES - set(inputs) and given.partition("=")[2]:
+            role, _, file = given.partition("=")
+            inputs[role] = file
+        else:
+            raise Refused(USAGE)
+    return path, exit_code, operation, inputs
+
+
+def file_hash(path):
+    try:
+        with open(path, "rb") as handle:
+            data = handle.read(MAX_BYTES + 1)
+    except OSError:
+        raise Refused("an --input file cannot be read") from None
+    if len(data) > MAX_BYTES:
+        raise Refused("an --input file is larger than the gate's limit")
+    return "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+def judge(value, exit_code=None, step_operation=None, inputs=None):
+    """The decision when the result passes; raise Refused otherwise. inputs: {role: expected input hash}."""
     if not isinstance(value, dict):
         raise Refused("malformed result: not a JSON object")
     if "result_version" not in value:
@@ -101,6 +140,11 @@ def judge(value, exit_code=None):
         raise Refused("malformed result: notices or tool_version has the wrong type")
     if exit_code is not None and exit_code != value["exit_code"]:
         raise Refused("the command's exit code does not match the result's exit_code")
+    if step_operation is not None and step_operation != operation:
+        raise Refused(f"the result is not of the operation {step_operation}")
+    for role, expected in sorted((inputs or {}).items()):
+        if value["input_hashes"].get(role) != expected:
+            raise Refused(f"the result's input hash for {role} is not the hash of the given file")
     if decision not in PASSING:
         raise Refused(f"the decision is {decision}, not a pass")
     if any(item["severity"] in BLOCKING for item in findings):
@@ -111,15 +155,10 @@ def judge(value, exit_code=None):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     try:
-        if len(argv) == 1:
-            path, exit_code = argv[0], None
-        elif len(argv) == 3 and argv[1] == "--exit-code" and argv[2].isascii() and argv[2].isdigit() and (
-                len(argv[2]) <= 3):
-            path, exit_code = argv[0], int(argv[2])
-        else:
-            raise Refused("usage: gate RESULT.json [--exit-code N]")
+        path, exit_code, operation, inputs = arguments(argv)
+        expected = {role: file_hash(file) for role, file in inputs.items()}
         value = read(path)
-        decision = judge(value, exit_code)
+        decision = judge(value, exit_code, operation, expected)
         print(f"gate: pass: {value['operation']} {decision}")
         return 0
     except Refused as refused:
