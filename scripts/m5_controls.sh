@@ -12,12 +12,13 @@ L=tests/cli/test_cli.py
 G=tests/cli/test_gate.py
 S=tests/cli/test_ci_gate.py
 
-# The CLI and the result (U10)
+# The CLI and the result (U10). Since KTD40's last resort maps argparse's exit 2 to 3, letting argparse handle
+# a bad command line shows as its usage text, which echoes the arguments.
 control argparse-exit-2 src/data_contracts/cli.py \
   '        raise UsageError()' \
   '        super().error(message)' \
   "$L::test_a_bad_command_line_is_exit_3_and_echoes_nothing[bad-direction]" \
-  'assert cli.main(argv) == 3'
+  'assert captured.out == "" and captured.err == f"data-contract: usage_error: {results.RUN_RULES['"'"'usage_error'"'"']}\n"'
 
 control internal-error-echoes-message src/data_contracts/cli.py \
   'rule=type(exc).__name__)' \
