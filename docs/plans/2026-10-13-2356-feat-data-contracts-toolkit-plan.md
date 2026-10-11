@@ -503,7 +503,7 @@ M6 decisions (implementer, autonomous, 2026-10-14):
     Skipped:
     - A YAML anchor shared by dev and the builder: the rendered config is what the checks read, and two explicit blocks are clearer.
     - A bind-mounted install in streaming's Dockerfile: the wheel is 50 KB.
-  - **Verification pass (implementer, 2026-10-18).** A second simplify read of the M6 scripts found nothing to change; `src/` and `pyproject.toml` stay untouched so the wheel hash pinned by streaming (`9abb3144...c102e8`) holds. `make ci FACTS=<dir>` must be given a directory that does not exist yet. Streaming's `docs/evidence/v0.1.1.md` is not on its branch and is recorded as pending in `m6.md`.
+  - **Verification pass (implementer, 2026-10-18).** A second simplify read of the M6 scripts found nothing to change; `src/` and `pyproject.toml` stay untouched so the wheel hash pinned by streaming (`9abb3144...c102e8`) holds. `make ci FACTS=<dir>` must be given a directory that does not exist yet. Streaming's `docs/evidence/v0.1.1.md` was missing at first and is now on its branch (`9e7c0f3`).
     - Caching or replaying the gate runs in tests: real runs are the point.
     - A shared JSON-report helper for the scripts: they differ in encoding.
 
