@@ -48,5 +48,11 @@ control checklist-lets-hosted-ci-pass tests/test_release_checklist.py \
   "$R::test_the_check_rejects_each_broken_row[x4-passed]" \
   'assert any(message in problem for problem in problems(change(text), CHECKLIST.parent)), problems('
 
+control checklist-lets-a-downgrade-pass tests/test_release_checklist.py \
+  '    found += [f"{i} must be passed" for i in EXPECTED if i != "X4" and statuses.get(i) != "passed"]' \
+  '    found += []' \
+  "$R::test_the_check_rejects_each_broken_row[r5-downgraded]" \
+  'assert any(message in problem for problem in problems(change(text), CHECKLIST.parent)), problems('
+
 [ "$failures" -eq 0 ] || { echo "m6_controls: $failures control(s) did not fail as required" >&2; exit 1; }
 echo "m6_controls: passed (every mutation failed its guarding test at the assertion under test)"

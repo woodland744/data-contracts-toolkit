@@ -1,4 +1,4 @@
-"""U11: the release checklist covers exactly R1-R19 and X1-X4, two-sided, and every row is backed."""
+"""U11: the release checklist covers exactly R1-R19 and X1-X4, each with its pinned status (X4 pending, the rest passed), and every row is backed."""
 
 import re
 from pathlib import Path
@@ -34,6 +34,7 @@ def problems(text, base):
     statuses = {item: status.strip() for item, _, status, _ in parsed}
     if not statuses.get("X4", "").startswith("pending: "):
         found.append("X4 (hosted CI) must stay pending: there is no remote")
+    found += [f"{i} must be passed" for i in EXPECTED if i != "X4" and statuses.get(i) != "passed"]
     return found
 
 
@@ -56,7 +57,10 @@ def test_the_checklist_covers_the_plans_requirements():
     (lambda t: t.replace("| passed | [m3.md](m3.md) |", "| passed | |", 1), "passed without evidence"),
     (lambda t: t.replace("[m6.md](m6.md) |\n| R19", "[m9.md](m9.md) |\n| R19"), "R18 links m9.md, which does not exist"),
     (lambda t: t.replace("| pending: no git remote (DC BLOCKERS #7) |", "| passed |"), "X4 (hosted CI) must stay"),
-], ids=["missing", "extra", "duplicate", "status", "no-evidence", "dead-link", "x4-passed"])
+    (lambda t: t.replace("| R5 | check-samples validates every sample with the pinned 2020-12 validator | passed |",
+                         "| R5 | check-samples validates every sample with the pinned 2020-12 validator | pending: later |"),
+     "R5 must be passed"),
+], ids=["missing", "extra", "duplicate", "status", "no-evidence", "dead-link", "x4-passed", "r5-downgraded"])
 def test_the_check_rejects_each_broken_row(change, message):
     text = CHECKLIST.read_bytes().decode("utf-8")
     assert any(message in problem for problem in problems(change(text), CHECKLIST.parent)), problems(

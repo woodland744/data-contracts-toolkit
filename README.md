@@ -42,7 +42,7 @@ Everything runs in Docker; the host needs Docker, Compose and git.
 | Command | What it does |
 |---|---|
 | `make ci` | compose checks, the Python tests, the host tests and the isolated oracle check, in a run project of its own |
-| `make m0-controls` ... `make m5-controls` | mutation controls in a scratch clone |
+| `make m0-controls` ... `make m6-controls` | mutation controls in a scratch clone |
 | `make matrix`, `make matrix-report` | the evaluator's record of the hand-written change matrix, and its report |
 | `make wheel` | two offline builds of HEAD (no network), compared byte for byte, into `dist/` |
 | `make wheel-smoke` | the wheel in a clean venv in a fresh container, by hash, running every example |

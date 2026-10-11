@@ -486,7 +486,7 @@ M6 decisions (implementer, autonomous, 2026-10-14):
     - Each operation runs in process through `cli.main`.
     - The report gives min, median, inclusive nearest-rank p90 and max per operation, with the versions, the CPU limit, the sizes and a SHA-256 of the generated inputs. A test shows the same seed gives the same digest.
     - There is no throughput target.
-  - **Release checklist.** `docs/evidence/release-checklist.md` maps R1-R19 and X1-X4. `tests/test_release_checklist.py` is two-sided: it checks for missing, extra and duplicate IDs, statuses, evidence links, and that X4 (hosted CI) stays pending. It also checks the requirement IDs against the plan.
+  - **Release checklist.** `docs/evidence/release-checklist.md` maps R1-R19 and X1-X4. `tests/test_release_checklist.py` is two-sided: it checks for missing, extra and duplicate IDs, statuses, evidence links, and that each ID keeps its pinned status (X4 pending, every other row passed). It also checks the requirement IDs against the plan.
   - **Streaming integration** (its KTD77, branch `feat/v0.1.1-contracts` from `master`, never `master`). Deviations from U12's file list:
     - The toolkit is pinned in a separate `requirements-contracts.lock`, constrained by streaming's `requirements.lock` and installed only into dev, so the runtime images are unchanged.
     - The released contract is kept as `contracts/booking-event.baseline.contract.yaml`, with `contracts/quality-indicators.yaml` and `contracts/contract-samples/` beside it.
@@ -504,6 +504,8 @@ M6 decisions (implementer, autonomous, 2026-10-14):
     - A YAML anchor shared by dev and the builder: the rendered config is what the checks read, and two explicit blocks are clearer.
     - A bind-mounted install in streaming's Dockerfile: the wheel is 50 KB.
   - **Verification pass (implementer, 2026-10-18).** A second simplify read of the M6 scripts found nothing to change; `src/` and `pyproject.toml` stay untouched so the wheel hash pinned by streaming (`9abb3144...c102e8`) holds. `make ci FACTS=<dir>` must be given a directory that does not exist yet. Streaming's `docs/evidence/v0.1.1.md` was missing at first and is now on its branch (`9e7c0f3`).
+  - **Release review round (implementer, 2026-10-18).** Evidence-only fixes; `src/` and `pyproject.toml` stay unchanged so the wheel hash holds. The control logs committed as evidence are the full `log:` files of `run_exclusive.sh` (its `tail -n 15` is only the console echo and was the cause of the truncated m2-m5 logs, because the earlier copy was taken from the console); `m6.md` counts controls from them. The checklist test pins every ID's status, and `m0-controls` joined the M6 evidence run.
+  - **Follow-ups for v0.1.1 of the toolkit (deferred, they change `src/`, so a new wheel hash and a new streaming pin):** (a) bind the samples set in the gate (`INPUT_ROLES` has no `samples` role, so a check-samples result is bound to the contract and indicators but not to which samples were checked; the script writes fresh results, so the risk is low); (b) record `requirements-runtime.lock` in the evidence header's lock hashes (`scripts/evidence.py` is outside `src/`, but the header test and every earlier header format would change, and the smoke report already carries the installed set). Both were left out to keep the released wheel and its pin unchanged.
     - Caching or replaying the gate runs in tests: real runs are the point.
     - A shared JSON-report helper for the scripts: they differ in encoding.
 
@@ -858,7 +860,7 @@ Exit:
 | Unit and matrix tests | `make test` | M2 onward |
 | Oracle (isolated service) | `make oracle-check` | M4 onward |
 | CLI matrix and gate | `make test-cli` | M5 onward |
-| Build reproducibility and bench | `make release-check` | M6 |
+| Build reproducibility and bench | `make wheel`, `make wheel-smoke`, `make bench` (KTD41; there is no `release-check` target) | M6 |
 | Local CI (everything above for completed milestones) | `make ci` | every milestone |
 | Streaming consumer | streaming `make ci` / `make verify` | M6 |
 
