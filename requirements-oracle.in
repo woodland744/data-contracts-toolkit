@@ -1,0 +1,3 @@
+# The oracle image's only dependency (KTD8): the validator, at the dev image's pin, and none of
+# this package. Regenerate requirements-oracle.lock with `make lock`.
+jsonschema==4.26.0

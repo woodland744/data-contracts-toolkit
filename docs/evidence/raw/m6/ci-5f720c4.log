@@ -1,0 +1,308 @@
+bash scripts/run_project.sh ci ci-steps
+run_project: dc-data-contracts-toolkit-run-ci-20261018t212002z-d70189
+make[1]: Entering directory '/work/projects/data-contracts-toolkit'
+docker compose --profile '*' build
+#0 building with "default" instance using docker driver
+
+#1 [oracle internal] load build definition from Dockerfile
+#1 transferring dockerfile: 2.09kB 0.0s done
+#1 DONE 0.3s
+
+#2 [dev internal] load build definition from Dockerfile
+#2 transferring dockerfile: 2.09kB done
+#2 ...
+
+#3 [builder internal] load build definition from Dockerfile
+#3 transferring dockerfile: 2.09kB done
+#3 DONE 1.5s
+
+#2 [dev internal] load build definition from Dockerfile
+#2 DONE 1.6s
+
+#4 [builder internal] load metadata for docker.io/library/python:3.12-slim-trixie@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+#4 DONE 1.3s
+
+#5 [builder internal] load .dockerignore
+#5 transferring context:
+#5 transferring context: 2B done
+#5 DONE 0.4s
+
+#6 [dev internal] load .dockerignore
+#6 transferring context: 2B done
+#6 DONE 0.6s
+
+#7 [builder internal] load build context
+#7 DONE 0.0s
+
+#8 [builder base 1/2] FROM docker.io/library/python:3.12-slim-trixie@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+#8 resolve docker.io/library/python:3.12-slim-trixie@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+#8 ...
+
+#9 [dev internal] load build context
+#9 DONE 0.0s
+
+#8 [dev base 1/2] FROM docker.io/library/python:3.12-slim-trixie@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+#8 resolve docker.io/library/python:3.12-slim-trixie@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1 0.2s done
+#8 DONE 0.3s
+
+#10 [oracle internal] load .dockerignore
+#10 transferring context: 2B done
+#10 DONE 0.9s
+
+#7 [builder internal] load build context
+#7 ...
+
+#8 [oracle base 1/2] FROM docker.io/library/python:3.12-slim-trixie@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1
+#8 resolve docker.io/library/python:3.12-slim-trixie@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1 0.2s done
+#8 DONE 0.3s
+
+#7 [builder internal] load build context
+#7 ...
+
+#9 [dev internal] load build context
+#9 transferring context: 14.72kB done
+#9 DONE 0.4s
+
+#7 [builder internal] load build context
+#7 transferring context: 39B done
+#7 DONE 0.5s
+
+#11 [oracle internal] load build context
+#11 transferring context: 15.48kB done
+#11 DONE 0.7s
+
+#12 [dev dev 2/4] COPY requirements.lock /tmp/requirements.lock
+#12 CACHED
+
+#13 [dev dev 3/4] RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements.lock && rm /tmp/requirements.lock
+#13 CACHED
+
+#14 [dev dev 1/4] RUN apt-get update  && apt-get install -y --no-install-recommends locales=2.41-12+deb13u4  && printf 'en_US.UTF-8 UTF-8\ntr_TR.UTF-8 UTF-8\n' > /etc/locale.gen  && locale-gen  && rm -rf /var/lib/apt/lists/*
+#14 CACHED
+
+#15 [builder dev 4/4] WORKDIR /workspace
+#15 CACHED
+
+#16 [oracle oracle 2/5] RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements-oracle.lock && rm /tmp/requirements-oracle.lock  && mkdir /oracle
+#16 CACHED
+
+#17 [oracle base 2/2] RUN groupadd -g "1000" app && useradd -u "1000" -g "1000" -m -d /home/app app
+#17 CACHED
+
+#18 [oracle oracle 4/5] RUN python /opt/oracle-manifest.py /opt/oracle-image.json /opt/oracle-env.json
+#18 CACHED
+
+#19 [oracle oracle 1/5] COPY requirements-oracle.lock /tmp/requirements-oracle.lock
+#19 CACHED
+
+#20 [oracle oracle 3/5] COPY oracle/manifest.py /opt/oracle-manifest.py
+#20 CACHED
+
+#21 [oracle oracle 5/5] WORKDIR /oracle
+#21 CACHED
+
+#22 [oracle] exporting to image
+#22 exporting layers done
+#22 exporting manifest sha256:81422146b2318f8134bc7aef80a515293cf1c3c3d2b9a5822effb5fc4c4b660d
+#22 exporting manifest sha256:81422146b2318f8134bc7aef80a515293cf1c3c3d2b9a5822effb5fc4c4b660d 0.2s done
+#22 exporting config sha256:35f69eaa72e352998843149f8fccaadba9de0da5059e7c55f1b7ca587a2739dc
+#22 exporting config sha256:35f69eaa72e352998843149f8fccaadba9de0da5059e7c55f1b7ca587a2739dc 0.2s done
+#22 exporting attestation manifest sha256:69d335943ab6c9464a0bca985b0f868c2ce0d9e5619f83f65a1e60fd653b90bc
+#22 exporting attestation manifest sha256:69d335943ab6c9464a0bca985b0f868c2ce0d9e5619f83f65a1e60fd653b90bc 0.2s done
+#22 exporting manifest list sha256:2d9740351111ac8dad3524813c8c631c22f64d5572260ab8c3e07fa7d4341ae5
+#22 ...
+
+#23 [dev] exporting to image
+#23 exporting layers done
+#23 exporting manifest sha256:dc01b7190e63ebe4a6d67a2a63013629468c36e4889f6146d79a4a08d1c984b0 0.1s done
+#23 exporting config sha256:f6b43fc8c2377dce98906e4404ff310a978a303765e19e34adce6328362535ef 0.2s done
+#23 exporting attestation manifest sha256:e191ce22255f699ed73ee6ac04428b073f2db4927c76c21b9d220fa8726cbb67 0.2s done
+#23 exporting manifest list sha256:86e7da9e0c2c9119d402f87974407c1919110cb3990f7013d055954291e9d649 0.1s done
+#23 naming to docker.io/library/dc-data-contracts-toolkit-dev:local 0.0s done
+#23 unpacking to docker.io/library/dc-data-contracts-toolkit-dev:local 0.0s done
+#23 DONE 0.9s
+
+#24 [builder] exporting to image
+#24 exporting layers done
+#24 exporting manifest sha256:047d02e7948a0f1db31b4cf6e910c5329a5c388a052292dba35bbd3cf53546d9 0.3s done
+#24 exporting config sha256:879f220bc51453f0b417c8deed6a211364a4f8e347a8093717050ed9ae254e21 0.1s done
+#24 exporting attestation manifest sha256:41fbcd1386e155a3e376dc4478c263fa82b0d35916589426dc4fe6ef61050077 0.2s done
+#24 exporting manifest list sha256:6bf16fab92e5066fdc81ca2866a9fcccde7667c50432fbb7b6b71c75978892cd 0.1s done
+#24 naming to docker.io/library/dc-data-contracts-toolkit-dev:local 0.0s done
+#24 unpacking to docker.io/library/dc-data-contracts-toolkit-dev:local 0.0s done
+#24 DONE 0.9s
+
+#22 [oracle] exporting to image
+#22 exporting manifest list sha256:2d9740351111ac8dad3524813c8c631c22f64d5572260ab8c3e07fa7d4341ae5 0.1s done
+#22 naming to docker.io/library/dc-data-contracts-toolkit-oracle:local done
+#22 unpacking to docker.io/library/dc-data-contracts-toolkit-oracle:local 0.0s done
+#22 DONE 0.9s
+
+#25 [dev] resolving provenance for metadata file
+#25 DONE 0.5s
+
+#26 [oracle] resolving provenance for metadata file
+#26 DONE 0.5s
+
+#27 [builder] resolving provenance for metadata file
+#27 DONE 0.0s
+ builder  Built
+ dev  Built
+ oracle  Built
+make check-compose-steps FACTS=docs/evidence/raw/m6/ci-5f720c4
+make[2]: Entering directory '/work/projects/data-contracts-toolkit'
+test -d docs/evidence/raw/m6/ci-5f720c4 || bash scripts/docker_facts.sh docs/evidence/raw/m6/ci-5f720c4
+bash scripts/run_exclusive.sh check-compose -- docker compose run --rm --no-deps dev python scripts/check_compose.py --facts docs/evidence/raw/m6/ci-5f720c4
+build: 1.00 CPUs, 1280 MiB
+containers: 0 checked
+running dc total: 0.00 CPUs, 0 MiB
+negative bind_outside_repo: failed as expected (volume etc binds /etc)
+negative cap_add: failed as expected (dev cap_add: ['NET_ADMIN'])
+negative docker_socket: failed as expected (dev mounts /var/run/docker.sock)
+negative host_network: failed as expected (dev network_mode: host)
+negative oracle_mounts: failed as expected (the oracle's mounts differ from the pinned set or are not all read-only)
+negative over_budget: failed as expected (tools needs 1.20 CPUs and 5376 MiB (budget 3.00 CPUs, 5120 MiB))
+negative privileged: failed as expected (dev privileged: True)
+negative repo_mount: failed as expected (oracle mounts the repo root or a directory above it)
+negative swap_not_capped: failed as expected (dev memswap_limit 2684354560 != mem_limit 1342177280)
+negative unlabelled: failed as expected (service dev)
+negative user_mismatch: failed as expected (dev runs as '0:0', expected '1000:1000')
+check_compose: passed
+budget: 1.00 CPUs and 1280 MiB with the start (budget 3.00 CPUs, 5120 MiB)
+log: /work/projects/data-contracts-toolkit/docs/evidence/raw/check-compose-20261018T212009Z.log
+exit: 0
+make[2]: Leaving directory '/work/projects/data-contracts-toolkit'
+make test-py-steps FACTS=docs/evidence/raw/m6/ci-5f720c4
+make[2]: Entering directory '/work/projects/data-contracts-toolkit'
+test -d docs/evidence/raw/m6/ci-5f720c4 || bash scripts/docker_facts.sh docs/evidence/raw/m6/ci-5f720c4
+bash scripts/run_exclusive.sh test-py -- docker compose run --rm --no-deps dev env DCT_FACTS=docs/evidence/raw/m6/ci-5f720c4 python -m pytest
+......................................................                   [ 84%]
+tests/payloads/test_payloads.py ........................................ [ 87%]
+.......................................                                  [ 90%]
+tests/policies/test_policies.py ................                         [ 91%]
+tests/test_bench.py ........                                             [ 92%]
+tests/test_codes.py ..                                                   [ 92%]
+tests/test_examples.py .............                                     [ 93%]
+tests/test_feature_inventory.py ..........................               [ 95%]
+tests/test_jsonout.py ............                                       [ 96%]
+tests/test_no_line_splitting.py ................................         [ 98%]
+tests/test_release_checklist.py .........                                [ 99%]
+tests/test_text_hygiene.py ..                                            [ 99%]
+tests/test_wheel_build.py ....                                           [100%]
+
+======================= 1312 passed in 91.78s (0:01:31) ========================
+budget: 1.00 CPUs and 1280 MiB with the start (budget 3.00 CPUs, 5120 MiB)
+log: /work/projects/data-contracts-toolkit/docs/evidence/raw/test-py-20261018T212010Z.log
+exit: 0
+make[2]: Leaving directory '/work/projects/data-contracts-toolkit'
+make test-host-steps
+make[2]: Entering directory '/work/projects/data-contracts-toolkit'
+bash scripts/run_exclusive.sh test-host -- bash tests/infra/test_run_exclusive.sh
+ok: a free run logs its output and counts dev's limits
+ok: the command's exit status is passed through
+ok: a held lock refuses (exit 3), and a forged holder cannot skip it
+ok: a nested call runs under the outer lock
+ok: a running dev container refuses every start
+ok: an uncapped dc container refuses every start (exit 4)
+ok: the budget is judged on the running total, inclusive at 3.00 CPUs and 5120 MiB
+test_run_exclusive: passed
+budget: 1.00 CPUs and 1280 MiB with the start (budget 3.00 CPUs, 5120 MiB)
+log: /work/projects/data-contracts-toolkit/docs/evidence/raw/test-host-20261018T212145Z.log
+exit: 0
+bash tests/infra/test_errexit.sh
+ok: docker_facts.sh fails on a failing git status
+ok: control: docker_facts.sh succeeds
+ok: run_exclusive.sh stops at a failing docker ps
+ok: control: run_exclusive.sh runs the command
+ok: run_project.sh down refuses at a failing docker ps
+ok: control: run_project.sh down tears down its own project
+ok: teardown_project stops at a failing docker stop
+ok: control: teardown_project stops the one-off and runs down
+test_errexit: passed
+bash tests/infra/test_teardown.sh
+ok: a running one-off is stopped before down, and a clean project passes
+ok: a network left after down fails the teardown
+test_teardown: passed
+bash tests/infra/test_scratch.sh
+ok: a marked scratch with a free lock is reclaimed
+ok: a marked scratch whose run holds the lock is kept
+ok: unmarked directories are kept
+ok: scratch_create marks and locks its directory
+ok: a reclaim during scratch_create keeps the directory
+ok: scratch_release removes its scratch
+test_scratch: passed
+bash tests/infra/test_run_project.sh
+ok: project dc-data-contracts-toolkit-run-negctl-20261018t212200z-39bb43 runs one one-off with its own network
+ok: another token cannot tear dc-data-contracts-toolkit-run-negctl-20261018t212200z-39bb43 down, and dc-data-contracts-toolkit-run-negctl-20261018t212200z-39bb43 is unchanged
+ok: dc-data-contracts-toolkit-run-negctl-20261018t212200z-39bb43 is refused while its owning run is alive
+ok: project dc-data-contracts-toolkit-run-negctl-20261018t212200z-39bb43 torn down with its own token
+ok: nothing of dc-data-contracts-toolkit-run-negctl-20261018t212200z-39bb43 is left: the running one-off was stopped and its network removed
+ok: the marker of dc-data-contracts-toolkit-run-negctl-20261018t212200z-39bb43 is removed with it
+ok: the teardown stopped the one-off first; its proof is logged and printed
+ok: every container and network of dc-data-contracts-toolkit-run-negctl-20261018t212200z-19cb44 is unchanged
+ok: project dc-data-contracts-toolkit-run-negctl-20261018t212200z-19cb44 torn down with its own token
+ok: down refuses 'dc-data-contracts-toolkit a581db9477aa107e2c878fedc49e4d43' before any docker call
+ok: down refuses 'some-other-project a581db9477aa107e2c878fedc49e4d43' before any docker call
+ok: down refuses 'dc-data-contracts-toolkit-x a581db9477aa107e2c878fedc49e4d43' before any docker call
+ok: down refuses 'dc-data-contracts-toolkit-run-ci-20260101t000000z-abcdef-x a581db9477aa107e2c878fedc49e4d43' before any docker call
+ok: down refuses 'dc-data-contracts-toolkit-run-ci-20260101t000000z-abcdef not-a-token' before any docker call
+ok: down refuses 'dc-data-contracts-toolkit-run-ci-20260101t000000z-abcdef a581db9477aa107e2c878fedc49e4d430' before any docker call
+ok: a foreign run project (no marker) is refused before any docker call
+ok: a failing run still tears down exactly its own project (dc-data-contracts-toolkit-run-stub-20261018t212204z-12c164)
+ok: an interrupted run tears down its project from the trap and re-raises SIGINT (exit 130)
+ok: down is refused while an orphaned make holds the run's lock, allowed once it exits
+ok: TERM during a long target tears down in 0s and stops make (exit 143)
+ok: a TERM during the teardown is ignored: it finishes and leaves nothing
+ok: a run killed mid-make stops its one-off and leaves nothing of dc-data-contracts-toolkit-run-kill-20261018t212215z-1652e1 (exit 143)
+test_run_project: passed
+bash tests/infra/test_oracle_isolation.sh
+ok: the oracle check passes as composed: clean walk, the differential, the host uid, jsonschema 4.26.0
+ok: src/ mounted under /oracle fails the walk, the mount set and the name layer
+ok: the package mounted into site-packages fails the walk and is importable
+ok: a src/ module renamed inside /oracle fails the walk (the name layer sees nothing)
+ok: a src/ module renamed outside /oracle fails the walk by content alone
+ok: an image file replaced by a src/ module fails the walk by content alone
+ok: a directory that only starts like /sys is walked (only /proc, /sys and /dev themselves are skipped)
+ok: a src/ mount under /dev/shm, which the walk skips, fails the mount table
+ok: a PYTHON* variable the image does not set fails (its name only)
+ok: the check run without -I fails
+test_oracle_isolation: passed
+bash tests/infra/test_control_targets.sh
+test_control_targets: passed (146 controls)
+make[2]: Leaving directory '/work/projects/data-contracts-toolkit'
+make oracle-check-steps
+make[2]: Entering directory '/work/projects/data-contracts-toolkit'
+bash scripts/run_exclusive.sh --starts oracle oracle-check -- docker compose run --rm --no-deps oracle
+  "jsonschema": "4.26.0",
+  "jsonschema_ok": true,
+  "differential": {
+    "rows": 100,
+    "compatible_checked": 22,
+    "incompatible_confirmed": 33,
+    "review_classes_checked": 46,
+    "witnesses_checked": 34,
+    "skipped": 45,
+    "payloads": 3641
+  },
+  "differential_problems": [],
+  "uid": 1000,
+  "result": "passed"
+}
+budget: 0.20 CPUs and 256 MiB with the start (budget 3.00 CPUs, 5120 MiB)
+log: /work/projects/data-contracts-toolkit/docs/evidence/raw/oracle-check-20261018T212547Z.log
+exit: 0
+make[2]: Leaving directory '/work/projects/data-contracts-toolkit'
+make evidence-header-steps FACTS=docs/evidence/raw/m6/ci-5f720c4 STAMP=20261018T212002Z \
+	CHECKS="--check check-compose=passed --check test-py=passed --check test-host=passed --check oracle-check=passed"
+make[2]: Entering directory '/work/projects/data-contracts-toolkit'
+bash scripts/run_exclusive.sh evidence-header -- docker compose run --rm --no-deps dev python scripts/evidence.py header --expect-limits 1.00 1280 \
+	--facts docs/evidence/raw/m6/ci-5f720c4 --out docs/evidence/raw/header-20261018T212002Z.json --check check-compose=passed --check test-py=passed --check test-host=passed --check oracle-check=passed
+evidence header: docs/evidence/raw/header-20261018T212002Z.json
+budget: 1.00 CPUs and 1280 MiB with the start (budget 3.00 CPUs, 5120 MiB)
+log: /work/projects/data-contracts-toolkit/docs/evidence/raw/evidence-header-20261018T212602Z.log
+exit: 0
+make[2]: Leaving directory '/work/projects/data-contracts-toolkit'
+make[1]: Leaving directory '/work/projects/data-contracts-toolkit'
+run_project: tearing down dc-data-contracts-toolkit-run-ci-20261018t212002z-d70189
+teardown: project dc-data-contracts-toolkit-run-ci-20261018t212002z-d70189 has no containers, networks or volumes left
+run_project: dc-data-contracts-toolkit-run-ci-20261018t212002z-d70189 torn down (exit 0); run exit 0

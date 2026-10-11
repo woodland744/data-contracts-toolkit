@@ -1,0 +1,149 @@
+{
+  "wheel": "data_contracts_toolkit-0.1.0-py3-none-any.whl",
+  "sha256": "9abb3144b0a1e5036a147f633fbfebc5e21d432353ef32811c5da03e2bc102e8",
+  "python": "3.12.15",
+  "checks": [
+    {
+      "check": "venv created",
+      "expected": 0,
+      "observed": 0,
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "runtime dependencies installed by hash",
+      "expected": 0,
+      "observed": 0,
+      "ok": true,
+      "detail": "WARNING: Retrying (Retry(total=4, connect=None, read=None, redirect=None, status=None)) after connection broken by 'NewConnectionError('<pip._vendor.urllib3.connection.HTTPSConnection object at 0x7978708e6000>: Failed to establish a new connection: [Errno -5] No address associated with hostname')': /simple/attrs/\n"
+    },
+    {
+      "check": "a changed wheel is refused by its hash",
+      "expected": 1,
+      "observed": 1,
+      "ok": true,
+      "detail": "ERROR: THESE PACKAGES DO NOT MATCH THE HASHES FROM THE REQUIREMENTS FILE. If you have updated the package versions, please update the hashes. Otherwise, examine the package contents carefully; someone may have tampered with them.\n    data-contracts-toolkit@ file:///tmp/wheel-smoke-1zkbewxr/tampered/data_contracts_toolkit-0.1.0-py3-none-any.whl from file:///tmp/wheel-smoke-1zkbewxr/tampered/data_contracts_toolkit-0.1.0-py3-none-any.whl (from -r /tmp/wheel-smoke-1zkbewxr/changed.txt (line 1)):\n        Expected sha256 9abb3144b0a1e5036a147f633fbfebc5e21d432353ef32811c5da03e2bc102e8\n             Got        5cd7f6ab3453dbc2fc05b3524eb00baea9bc69279fa6a48ede956053f89e92c6\n\n"
+    },
+    {
+      "check": "the refusal names the hash mismatch",
+      "expected": true,
+      "observed": true,
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "the wheel installed by its hash",
+      "expected": 0,
+      "observed": 0,
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "the venv's package is imported",
+      "expected": true,
+      "observed": true,
+      "ok": true,
+      "detail": "/tmp/wheel-smoke-1zkbewxr/venv/lib/python3.12/site-packages/data_contracts/__init__.py 0.1.0\n"
+    },
+    {
+      "check": "the version",
+      "expected": "0.1.0",
+      "observed": "0.1.0",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "data-contract validate v1",
+      "expected": 0,
+      "observed": 0,
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "data-contract-gate on validate v1",
+      "expected": 0,
+      "observed": 0,
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "data-contract check-samples (three invalid payloads)",
+      "expected": 1,
+      "observed": 1,
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "data-contract-gate on check-samples (three invalid payloads)",
+      "expected": 1,
+      "observed": 1,
+      "ok": true,
+      "detail": "gate: fail: the decision is invalid, not a pass\n"
+    },
+    {
+      "check": "data-contract compatibility v1 -> v2",
+      "expected": 0,
+      "observed": 0,
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "data-contract-gate on compatibility v1 -> v2",
+      "expected": 0,
+      "observed": 0,
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "data-contract compatibility v2 -> v1",
+      "expected": 1,
+      "observed": 1,
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "data-contract-gate on compatibility v2 -> v1",
+      "expected": 1,
+      "observed": 1,
+      "ok": true,
+      "detail": "gate: fail: the decision is incompatible, not a pass\n"
+    },
+    {
+      "check": "data-contract validate without the manifest",
+      "expected": 3,
+      "observed": 3,
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "data-contract-gate on validate without the manifest",
+      "expected": 1,
+      "observed": 1,
+      "ok": true,
+      "detail": "gate: fail: the decision is error, not a pass\n"
+    },
+    {
+      "check": "data-contract a bad command line",
+      "expected": 3,
+      "observed": 3,
+      "ok": true,
+      "detail": "data-contract: usage_error: the command line is not valid (see --help)\n"
+    },
+    {
+      "check": "contract-gate.sh, compatible change",
+      "expected": 0,
+      "observed": 0,
+      "ok": true,
+      "detail": "gate: pass: validate valid\ncontract-gate: validate: pass\ngate: pass: compatibility compatible\ncontract-gate: compatibility: pass\ncontract-gate: pass: all 2 steps\n"
+    },
+    {
+      "check": "contract-gate.sh, breaking change",
+      "expected": 1,
+      "observed": 1,
+      "ok": true,
+      "detail": "gate: pass: validate valid\ncontract-gate: validate: pass\ngate: fail: the decision is incompatible, not a pass\ncontract-gate: compatibility: FAIL (data-contract exit 1, gate exit 1)\ncontract-gate: FAIL: 1 of 2 steps did not pass\n"
+    }
+  ],
+  "passed": 20,
+  "total": 20
+}

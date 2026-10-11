@@ -1,0 +1,26 @@
+[build-system]
+# Built offline from the hash-locked toolchain: python -m build --wheel --no-isolation (KTD11).
+requires = ["hatchling==1.32.4"]
+build-backend = "hatchling.build"
+
+[project]
+name = "data-contracts-toolkit"
+# The release is identified by this field and the wheel's SHA-256; no git tags (KTD11).
+version = "0.1.0"
+description = "Validate data contracts and payloads, and check contract changes for compatibility."
+requires-python = ">=3.12"
+# Runtime dependencies are these two only (KTD1).
+dependencies = ["jsonschema==4.26.0", "ruamel.yaml==0.19.1"]
+
+[project.scripts]
+data-contract = "data_contracts.cli:main"
+# The consumer gate (KTD10): standard library only, also runnable as `python gate.py` from a copy.
+data-contract-gate = "data_contracts.gate:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/data_contracts"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Test modules may share a basename across directories.
+addopts = "--import-mode=importlib"

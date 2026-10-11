@@ -1,0 +1,8 @@
+format_version: 1
+name: !!python/object/apply:os.system [echo pwned]
+version: 1
+owner: {team: data-platform}
+schema: {type: object}
+classifications: {}
+retention: {days: 30}
+quality: {indicators: []}

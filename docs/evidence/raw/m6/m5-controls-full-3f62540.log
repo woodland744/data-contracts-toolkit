@@ -1,0 +1,26 @@
+ok: argparse-exit-2 fails at: assert captured.out == "" and captured.err == f"data-contract: usage_error: {results.RUN_RULES['usage_error']}\n"
+ok: internal-error-echoes-message fails at: assert value["findings"][0]["rule"] == "_Boom"
+ok: review-exits-0 fails at: assert done.returncode == expected
+ok: output-failure-ignored fails at: assert json_summary(value) == ("error", 3, ["output_unwritable"])
+ok: output-written-in-place fails at: assert out.read_bytes() == b"old result\n" and sorted(p.name for p in tmp_path.iterdir()) == ["result.json"]
+ok: temporary-file-left fails at: assert out.read_bytes() == b"old result\n" and sorted(p.name for p in tmp_path.iterdir()) == ["result.json"]
+ok: findings-unsorted fails at: assert keys == sorted(keys) and len(keys) >= 2
+ok: result-not-checked fails at: with pytest.raises(ValueError):
+ok: human-not-escaped fails at: assert all(0x20 <= ord(c) <= 0x7E or c == "\n" for c in text)
+ok: sample-witnesses-shown fails at: assert quiet["decision"] == "incompatible" and quiet["witnesses"] == {"w1": None}
+ok: sample-digest-missing fails at: assert hashes["created.json"] == results.digest((EXAMPLES / "payloads" / "created.json").read_bytes())
+ok: gate-reads-any-version fails at: assert gate_run(path, "--exit-code", "0") == 1
+ok: gate-takes-bool-as-int fails at: assert gate_run(mutated(tmp_path, produced["compatible"][0], change)) == 1
+ok: gate-ignores-exit-code fails at: assert gate_run(path, "--exit-code", code) == 1
+ok: gate-ignores-blocking-findings fails at: assert gate_run(mutated(tmp_path, produced["compatible"][0], change)) == 1
+ok: gate-keeps-the-last-duplicate fails at: assert gate_run(path) == 1
+ok: gate-passes-review fails at: assert capsys.readouterr().err == "gate: fail: the decision is review_required, not a pass\n"
+ok: script-skips-the-gate fails at: assert code == 1 and calls == PASSING_CALLS, (fault, call)
+ok: script-errexit-on-a-failing-step fails at: assert code == 1 and calls == PASSING_CALLS
+ok: script-ignores-failed-steps fails at: assert code == 1 and calls == PASSING_CALLS
+ok: gate-ignores-operation fails at: assert gate_run(path, "--operation", "validate") == 1
+ok: gate-ignores-input-files fails at: assert gate_run(path, "--input", f"old={V2}", "--input", f"new={V2}") == 1
+ok: script-drops-the-operation fails at: assert code == 1 and calls == PASSING_CALLS, (call, err)
+ok: script-drops-the-input-files fails at: assert code == 1 and calls == PASSING_CALLS, (call, err)
+ok: no-last-resort fails at: assert cli.main(["validate", str(V1)]) == 3
+m5_controls: passed (every mutation failed its guarding test at the assertion under test)

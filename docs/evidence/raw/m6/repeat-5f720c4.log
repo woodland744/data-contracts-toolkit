@@ -1,0 +1,26 @@
+bash scripts/run_project.sh py py-steps ARGS="scripts/repeat_tests.py 20 docs/evidence/raw/m6/repeat-timing-5f720c4.json tests/payloads/test_payloads.py tests/parser/test_parser.py -k 'mib or 40000 or 20000 or 50000 or huge_values or maximum_number or deep_sample or linear_time or deadline or catastrophic or outranks_a_timeout'"
+run_project: dc-data-contracts-toolkit-run-py-20261018t211411z-81e1c1
+make[1]: Entering directory '/work/projects/data-contracts-toolkit'
+bash scripts/run_exclusive.sh py -- docker compose run --rm --no-deps dev python scripts/repeat_tests.py 20 docs/evidence/raw/m6/repeat-timing-5f720c4.json tests/payloads/test_payloads.py tests/parser/test_parser.py -k 'mib or 40000 or 20000 or 50000 or huge_values or maximum_number or deep_sample or linear_time or deadline or catastrophic or outranks_a_timeout'
+run 7/20: exit 0 in 16.556 s: 15 passed, 234 deselected in 16.09s
+run 8/20: exit 0 in 16.819 s: 15 passed, 234 deselected in 16.37s
+run 9/20: exit 0 in 16.741 s: 15 passed, 234 deselected in 16.29s
+run 10/20: exit 0 in 16.756 s: 15 passed, 234 deselected in 16.30s
+run 11/20: exit 0 in 16.817 s: 15 passed, 234 deselected in 16.38s
+run 12/20: exit 0 in 16.727 s: 15 passed, 234 deselected in 16.29s
+run 13/20: exit 0 in 16.636 s: 15 passed, 234 deselected in 16.20s
+run 14/20: exit 0 in 16.72 s: 15 passed, 234 deselected in 16.28s
+run 15/20: exit 0 in 16.813 s: 15 passed, 234 deselected in 16.37s
+run 16/20: exit 0 in 16.724 s: 15 passed, 234 deselected in 16.23s
+run 17/20: exit 0 in 16.773 s: 15 passed, 234 deselected in 16.34s
+run 18/20: exit 0 in 16.688 s: 15 passed, 234 deselected in 16.26s
+run 19/20: exit 0 in 16.75 s: 15 passed, 234 deselected in 16.32s
+run 20/20: exit 0 in 16.701 s: 15 passed, 234 deselected in 16.26s
+repeat_tests: 20/20 runs passed; docs/evidence/raw/m6/repeat-timing-5f720c4.json
+budget: 1.00 CPUs and 1280 MiB with the start (budget 3.00 CPUs, 5120 MiB)
+log: /work/projects/data-contracts-toolkit/docs/evidence/raw/py-20261018T211411Z.log
+exit: 0
+make[1]: Leaving directory '/work/projects/data-contracts-toolkit'
+run_project: tearing down dc-data-contracts-toolkit-run-py-20261018t211411z-81e1c1
+teardown: project dc-data-contracts-toolkit-run-py-20261018t211411z-81e1c1 has no containers, networks or volumes left
+run_project: dc-data-contracts-toolkit-run-py-20261018t211411z-81e1c1 torn down (exit 0); run exit 0

@@ -1,0 +1,1119 @@
+{
+ "evaluated_version": 1,
+ "rows": {
+  "a1": {
+   "decision": "compatible",
+   "findings": [],
+   "metadata": []
+  },
+  "a2": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/note",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "b1": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/note",
+     "open_value_excluded",
+     {
+      "id": "a",
+      "note": 0
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "b2": {
+   "decision": "compatible",
+   "findings": [],
+   "metadata": []
+  },
+  "b3": {
+   "decision": "compatible",
+   "findings": [],
+   "metadata": []
+  },
+  "b4": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/n",
+     "open_value_excluded",
+     {
+      "id": "a",
+      "n": 4
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "c1": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/b",
+     "required_added",
+     {
+      "id": "a"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "c2": {
+   "decision": "compatible",
+   "findings": [],
+   "metadata": []
+  },
+  "c3": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/b",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "d1": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/b",
+     "required_added",
+     {
+      "id": "a"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "d2": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/b",
+     "pattern_changed",
+     null
+    ],
+    [
+     "/b",
+     "required_added",
+     {
+      "id": "a"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "d3": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/b",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "e1": {
+   "decision": "compatible",
+   "findings": [],
+   "metadata": []
+  },
+  "f1": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/b",
+     "field_removed",
+     {
+      "b": "",
+      "id": "a"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "f2": {
+   "decision": "compatible",
+   "findings": [],
+   "metadata": []
+  },
+  "f3": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/*",
+     "unknown_field_excluded",
+     {
+      "id": "a",
+      "unknown_field": 11
+     }
+    ],
+    [
+     "/b",
+     "field_removed",
+     {
+      "b": 11,
+      "id": "a"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "g1": {
+   "decision": "compatible",
+   "findings": [],
+   "metadata": []
+  },
+  "g2": {
+   "decision": "compatible",
+   "findings": [],
+   "metadata": []
+  },
+  "g3": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "extension_changed",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "h1": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/c",
+     "enum_contracted",
+     {
+      "c": "z",
+      "id": "a"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "h2": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/d",
+     "enum_contracted",
+     {
+      "d": 2.5,
+      "id": "a"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "h3": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/d",
+     "kind_removed",
+     {
+      "d": 1.0,
+      "id": "a"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "h4": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/s",
+     "deprecated_changed",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "i1": {
+   "decision": "compatible",
+   "findings": [],
+   "metadata": []
+  },
+  "i2": {
+   "decision": "compatible",
+   "findings": [],
+   "metadata": []
+  },
+  "i3": {
+   "decision": "compatible",
+   "findings": [],
+   "metadata": []
+  },
+  "i4": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/s",
+     "pattern_changed",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "j1": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/n",
+     "bound_tightened",
+     {
+      "id": "a",
+      "n": 0
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "j2": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/s",
+     "bound_tightened",
+     {
+      "id": "a",
+      "s": "aaaaaaaaaa"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "j3": {
+   "decision": "compatible",
+   "findings": [],
+   "metadata": []
+  },
+  "j4": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/x",
+     "bound_tightened",
+     {
+      "id": "a",
+      "x": 0
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "j5": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/s",
+     "pattern_undecidable",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "j6": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/x",
+     "bound_tightened",
+     {
+      "id": "a",
+      "x": 0.5
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "j7": {
+   "decision": "compatible",
+   "findings": [],
+   "metadata": []
+  },
+  "k1": {
+   "decision": "review_required",
+   "findings": [],
+   "metadata": [
+    [
+     "/semantics/money/~1amount",
+     "semantics_changed"
+    ]
+   ]
+  },
+  "k2": {
+   "decision": "review_required",
+   "findings": [],
+   "metadata": [
+    [
+     "/semantics/keys/~1id",
+     "semantics_changed"
+    ],
+    [
+     "/semantics/timestamps/~1at",
+     "semantics_changed"
+    ]
+   ]
+  },
+  "k3": {
+   "decision": "compatible",
+   "findings": [],
+   "metadata": [
+    [
+     "/classifications/~1id",
+     "classification_changed"
+    ],
+    [
+     "/retention/days",
+     "retention_changed"
+    ]
+   ]
+  },
+  "kw-allOf": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-anchor": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-anyOf": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-contains": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-contentEncoding": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-contentMediaType": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-contentSchema": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-dependentRequired": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-dependentSchemas": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-else": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-if": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-items": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-maxContains": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-maxItems": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-maxProperties": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-minContains": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-minItems": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-minProperties": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-multipleOf": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-not": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-oneOf": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-patternProperties": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-prefixItems": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-propertyNames": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-then": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-unevaluatedItems": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-unevaluatedProperties": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "kw-uniqueItems": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "l1": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "l2": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "l3": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ],
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "n1": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/c",
+     "kind_removed",
+     {
+      "c": null,
+      "id": "a"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "n2": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/n",
+     "kind_removed",
+     {
+      "id": "a",
+      "n": null
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "p1": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/note",
+     "pattern_undecidable",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "p2": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/c",
+     "enum_contracted",
+     {
+      "c": 1,
+      "id": "a"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "p3": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/x",
+     "enum_contracted",
+     {
+      "id": "a",
+      "x": 0.00025
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "p4": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/s",
+     "enum_contracted",
+     {
+      "id": "a",
+      "s": "\u011a"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "r1": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/amount_minor",
+     "type_changed",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "r2": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/x",
+     "kind_removed",
+     {
+      "id": "a",
+      "x": 0.5
+     }
+    ],
+    [
+     "/x",
+     "type_changed",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "r3": {
+   "decision": "compatible",
+   "findings": [],
+   "metadata": []
+  },
+  "r4": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/s",
+     "kind_removed",
+     {
+      "id": "a",
+      "s": null
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "r5": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/s",
+     "format_changed",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "r6": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "",
+     "extension_changed",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "r7": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/n",
+     "contradictory_old",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "r8": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/n",
+     "kind_removed",
+     {
+      "id": "a",
+      "n": 0
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "rf1": {
+   "decision": "compatible",
+   "findings": [],
+   "metadata": []
+  },
+  "rf2": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/c",
+     "bound_tightened",
+     {
+      "c": "a",
+      "id": "a"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "rf3": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/c",
+     "kind_removed",
+     {
+      "c": 0,
+      "id": "a"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "rf4": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/c",
+     "kind_removed",
+     {
+      "c": "",
+      "id": "a"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "rf5": {
+   "decision": "compatible",
+   "findings": [],
+   "metadata": []
+  },
+  "rf6": {
+   "decision": "review_required",
+   "findings": [
+    [
+     "/c",
+     "unsupported",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "t1": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/s",
+     "bound_tightened",
+     {
+      "id": "a",
+      "s": ""
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "t2": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/s",
+     "bound_tightened",
+     {
+      "id": "a",
+      "s": "aa"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "t3": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/s",
+     "bound_tightened",
+     {
+      "id": "a",
+      "s": "aaaaaaaaaa"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "t4": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/n",
+     "bound_tightened",
+     {
+      "id": "a",
+      "n": 10
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "t5": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/x",
+     "bound_tightened",
+     {
+      "id": "a",
+      "x": 10
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "t6": {
+   "decision": "compatible",
+   "findings": [],
+   "metadata": []
+  },
+  "u1": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/*",
+     "unknown_field_excluded",
+     {
+      "id": "a",
+      "unknown_field": 0
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "u2": {
+   "decision": "compatible",
+   "findings": [],
+   "metadata": []
+  },
+  "u3": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/*",
+     "unknown_field_excluded",
+     {
+      "id": "a",
+      "unknown_field": 0
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "w1": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/b",
+     "required_added",
+     null
+    ],
+    [
+     "/b",
+     "witness_unavailable",
+     null
+    ]
+   ],
+   "metadata": []
+  },
+  "w2": {
+   "decision": "incompatible",
+   "findings": [
+    [
+     "/b",
+     "required_added",
+     {
+      "id": "abc"
+     }
+    ]
+   ],
+   "metadata": []
+  },
+  "w3": {
+   "decision": "compatible",
+   "findings": [],
+   "metadata": []
+  }
+ }
+}

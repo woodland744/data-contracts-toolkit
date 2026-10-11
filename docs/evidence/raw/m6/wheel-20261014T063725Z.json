@@ -1,0 +1,39 @@
+{
+  "builds": {
+    "archive": {
+      "build": "1.6.1",
+      "hatchling": "1.32.4",
+      "network": {
+        "interfaces": [
+          "lo"
+        ],
+        "outside_connection": "refused: OSError errno 101"
+      },
+      "python": "3.12.15",
+      "sha256": "9abb3144b0a1e5036a147f633fbfebc5e21d432353ef32811c5da03e2bc102e8",
+      "source_date_epoch": 1791955636,
+      "wheel": "data_contracts_toolkit-0.1.0-py3-none-any.whl"
+    },
+    "fresh_clone": {
+      "build": "1.6.1",
+      "hatchling": "1.32.4",
+      "network": {
+        "interfaces": [
+          "lo"
+        ],
+        "outside_connection": "refused: OSError errno 101"
+      },
+      "python": "3.12.15",
+      "sha256": "9abb3144b0a1e5036a147f633fbfebc5e21d432353ef32811c5da03e2bc102e8",
+      "source_date_epoch": 1791955636,
+      "wheel": "data_contracts_toolkit-0.1.0-py3-none-any.whl"
+    }
+  },
+  "commit": "fdddf4031d29f14c384c6f26761c81d19b3ceaff",
+  "identical": true,
+  "sha256": "9abb3144b0a1e5036a147f633fbfebc5e21d432353ef32811c5da03e2bc102e8",
+  "size_bytes": 50556,
+  "source_date_epoch": 1791955636,
+  "source_date_epoch_from": "git log -1 --format=%ct HEAD -- src pyproject.toml",
+  "wheel": "data_contracts_toolkit-0.1.0-py3-none-any.whl"
+}

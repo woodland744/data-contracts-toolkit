@@ -1,0 +1,34 @@
+ok: json-duplicate-keys-kept fails at: assert code_and_pointer(func, text) == ("duplicate_key", pointer)
+ok: yaml-duplicate-keys-kept fails at: assert code_and_pointer(func, text) == ("duplicate_key", pointer)
+ok: tags-allowed fails at: assert code_and_pointer(yaml, text) == ("tag_not_allowed", pointer)
+ok: anchors-allowed fails at: assert code_and_pointer(yaml, "a: &x 1\nb: 2") == ("anchor_not_allowed", "/a")
+ok: json-depth-not-scanned fails at: assert error(func, too_deep).code == "too_deep"
+ok: yaml-depth-not-counted fails at: assert error(func, too_deep).code == "too_deep"
+ok: yaml-1-1-forms-read-as-strings fails at: assert code_and_pointer(yaml, text) == ("ambiguous_scalar", "/a")
+ok: decimals-become-floats fails at: assert type(value["a"]) is int and type(value["b"]) is Decimal and type(value["c"]) is Decimal
+ok: raw-nel-passed-to-yaml fails at: err = error(yaml, "a: 1\nb: x" + char + "y\n")
+ok: symlinks-followed fails at: assert error(parser.load, root / "link.yaml").code == "symlink"
+ok: fifo-blocks fails at: child = subprocess.run(
+ok: json-error-echoes-the-document fails at: assert CANARY not in shown
+ok: text-mode-split-added fails at: assert violations(ast.parse(path.read_bytes(), str(path))) == []
+ok: ambiguous-regex-backtracks fails at: assert child is not None and child.returncode == 0 and child.stdout.strip() == str(len(text) - 3).encode()
+ok: unknown-keys-ignored fails at: assert [(f.code, f.path) for f in result.findings] == expected
+ok: retention-domain-exclusive fails at: assert [(f.code, f.path) for f in result.findings] == expected
+ok: bool-counts-as-integer fails at: assert [(f.code, f.path) for f in result.findings] == expected
+ok: reference-chain-allowed fails at: assert [(f.code, f.path) for f in result.findings] == expected
+ok: defs-detected-by-key-name fails at: assert [(f.code, f.path) for f in result.findings] == expected
+ok: boolean-definition-crashes fails at: result = envelope.check(changed(base, change), envelope.DEFAULT_POLICY, manifest)
+ok: missing-manifest-read-as-empty fails at: assert err is not None and (err.code, err.pointer, err.exit_code) == (
+ok: published-schema-drops-unique-items fails at: assert published.is_valid(changed(base, change)) == (not structural)
+ok: error-table-drifts-from-code fails at: assert text[start:end + len(codes.CODES_END)] == codes.render_codes()
+ok: defs-leaf-only-at-top fails at: assert [(f.code, f.path) for f in result.findings] == expected
+ok: dynamic-ref-unsupported fails at: assert [(f.code, f.path) for f in result.findings] == expected
+ok: malformed-properties-cascades fails at: assert [(f.code, f.path) for f in result.findings] == expected
+ok: malformed-defs-cascades fails at: assert [(f.code, f.path) for f in result.findings] == expected
+ok: published-format-version-untyped fails at: assert published.is_valid(changed(base, change)) == (not structural)
+ok: two-findings-per-pointer fails at: assert [(f.code, f.path) for f in result.findings] == expected
+ok: bad-keys-collapse fails at: assert [(f.code, f.path) for f in result.findings] == expected
+ok: name-pattern-dollar-anchor fails at: assert (label, accepts(text), published.is_valid(text)) == (label, False, False)
+ok: published-name-pattern-dollar-anchor fails at: assert (label, accepts(text), published.is_valid(text)) == (label, False, False)
+ok: exponent-uncapped fails at: assert code_and_pointer(func, text) == ("number_out_of_range", "/a" if func is yaml else "")
+m2_controls: passed (every mutation failed its guarding test at the assertion under test)

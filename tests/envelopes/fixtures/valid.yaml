@@ -1,0 +1,16 @@
+format_version: 1
+name: minimal_event
+version: 1
+owner: {team: data-platform}
+schema:
+  $schema: https://json-schema.org/draft/2020-12/schema
+  type: object
+  additionalProperties: false
+  required: [id]
+  properties:
+    id: {type: string, minLength: 1}
+    note: {type: [string, "null"], maxLength: 200}
+classifications:
+  /id: internal
+retention: {days: 30}
+quality: {indicators: [completeness]}

@@ -1,0 +1,22 @@
+bash scripts/run_project.sh m0 m0-controls-steps
+run_project: dc-data-contracts-toolkit-run-m0-20261018t214915z-07d23f
+make[1]: Entering directory '/work/projects/data-contracts-toolkit'
+test -d docs/evidence/raw/facts-20261018T214915Z || bash scripts/docker_facts.sh docs/evidence/raw/facts-20261018T214915Z
+bash scripts/run_exclusive.sh m0-controls -- bash scripts/m0_controls.sh docs/evidence/raw/facts-20261018T214915Z
+ok: swap-not-checked fails at: assert "FAIL swap_not_capped: dev memswap_limit 2684354560 != mem_limit 1342177280" in result.stdout
+ok: running-total-counts-only-this-project fails at: assert "FAIL over_budget_running: dc containers hold 3.10 CPUs and 5120 MiB" in result.stdout
+ok: budget-exclusive fails at: assert "FAIL over_budget_running" not in result.stdout
+ok: negative-any-reason fails at: assert "negative privileged: NOT rejected for privileged (got docker_socket)" in result.stdout
+ok: restart-ignored fails at: assert f"FAIL container_restarted: {LIVE}-dev-1 restarted 2 time(s); memory.events were reset" in result.stdout
+ok: hygiene-misses-line-separator fails at: assert result == [("x.md", 2, code)] and canary not in repr(result)
+ok: status-prefix-match fails at: assert "status must be passed, failed, unavailable or 'pending: <reason>'" in result.stderr
+ok: facts-substitution-as-argument fails at: FAIL: docker_facts.sh recorded facts after git status failed
+ok: owned-in-a-condition fails at: FAIL: run_project.sh down went on after docker ps failed
+m0_controls: passed (every mutation failed its guarding test at the assertion under test)
+budget: 1.00 CPUs and 1280 MiB with the start (budget 3.00 CPUs, 5120 MiB)
+log: /work/projects/data-contracts-toolkit/docs/evidence/raw/m0-controls-20261018T214916Z.log
+exit: 0
+make[1]: Leaving directory '/work/projects/data-contracts-toolkit'
+run_project: tearing down dc-data-contracts-toolkit-run-m0-20261018t214915z-07d23f
+teardown: project dc-data-contracts-toolkit-run-m0-20261018t214915z-07d23f has no containers, networks or volumes left
+run_project: dc-data-contracts-toolkit-run-m0-20261018t214915z-07d23f torn down (exit 0); run exit 0

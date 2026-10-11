@@ -1,0 +1,11 @@
+{
+  "duplicate-owner.yaml": {"kind": "input_error", "code": "duplicate_key", "pointer": "/owner"},
+  "invalid-reference.json": {"kind": "invalid", "findings": [["invalid_reference", "/schema/properties/id/$ref"]]},
+  "malformed.yaml": {"kind": "input_error", "code": "invalid_yaml", "pointer": null},
+  "missing-owner.yaml": {"kind": "invalid", "findings": [["missing_element", "/owner"]]},
+  "needs-manifest.yaml": {"kind": "config_error", "code": "indicator_manifest_missing", "pointer": "/quality/indicators"},
+  "python-tag.yaml": {"kind": "input_error", "code": "tag_not_allowed", "pointer": "/name"},
+  "unknown-nested-key.yaml": {"kind": "invalid", "findings": [["unknown_key", "/retention/months"]]},
+  "valid.yaml": {"kind": "valid"},
+  "yaml-1-1-date.yaml": {"kind": "input_error", "code": "ambiguous_scalar", "pointer": "/retention/days"}
+}

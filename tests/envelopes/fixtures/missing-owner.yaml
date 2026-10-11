@@ -1,0 +1,7 @@
+format_version: 1
+name: minimal_event
+version: 1
+schema: {type: object}
+classifications: {}
+retention: {days: 30}
+quality: {indicators: []}

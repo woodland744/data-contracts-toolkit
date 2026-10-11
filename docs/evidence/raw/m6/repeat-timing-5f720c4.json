@@ -1,0 +1,132 @@
+{
+  "args": [
+    "tests/payloads/test_payloads.py",
+    "tests/parser/test_parser.py",
+    "-k",
+    "mib or 40000 or 20000 or 50000 or huge_values or maximum_number or deep_sample or linear_time or deadline or catastrophic or outranks_a_timeout"
+  ],
+  "count": 20,
+  "passed": 20,
+  "runs": [
+    {
+      "run": 1,
+      "exit": 0,
+      "seconds": 16.73,
+      "summary": "15 passed, 234 deselected in 16.28s"
+    },
+    {
+      "run": 2,
+      "exit": 0,
+      "seconds": 17.005,
+      "summary": "15 passed, 234 deselected in 16.57s"
+    },
+    {
+      "run": 3,
+      "exit": 0,
+      "seconds": 16.739,
+      "summary": "15 passed, 234 deselected in 16.30s"
+    },
+    {
+      "run": 4,
+      "exit": 0,
+      "seconds": 16.869,
+      "summary": "15 passed, 234 deselected in 16.43s"
+    },
+    {
+      "run": 5,
+      "exit": 0,
+      "seconds": 17.266,
+      "summary": "15 passed, 234 deselected in 16.78s"
+    },
+    {
+      "run": 6,
+      "exit": 0,
+      "seconds": 16.724,
+      "summary": "15 passed, 234 deselected in 16.25s"
+    },
+    {
+      "run": 7,
+      "exit": 0,
+      "seconds": 16.556,
+      "summary": "15 passed, 234 deselected in 16.09s"
+    },
+    {
+      "run": 8,
+      "exit": 0,
+      "seconds": 16.819,
+      "summary": "15 passed, 234 deselected in 16.37s"
+    },
+    {
+      "run": 9,
+      "exit": 0,
+      "seconds": 16.741,
+      "summary": "15 passed, 234 deselected in 16.29s"
+    },
+    {
+      "run": 10,
+      "exit": 0,
+      "seconds": 16.756,
+      "summary": "15 passed, 234 deselected in 16.30s"
+    },
+    {
+      "run": 11,
+      "exit": 0,
+      "seconds": 16.817,
+      "summary": "15 passed, 234 deselected in 16.38s"
+    },
+    {
+      "run": 12,
+      "exit": 0,
+      "seconds": 16.727,
+      "summary": "15 passed, 234 deselected in 16.29s"
+    },
+    {
+      "run": 13,
+      "exit": 0,
+      "seconds": 16.636,
+      "summary": "15 passed, 234 deselected in 16.20s"
+    },
+    {
+      "run": 14,
+      "exit": 0,
+      "seconds": 16.72,
+      "summary": "15 passed, 234 deselected in 16.28s"
+    },
+    {
+      "run": 15,
+      "exit": 0,
+      "seconds": 16.813,
+      "summary": "15 passed, 234 deselected in 16.37s"
+    },
+    {
+      "run": 16,
+      "exit": 0,
+      "seconds": 16.724,
+      "summary": "15 passed, 234 deselected in 16.23s"
+    },
+    {
+      "run": 17,
+      "exit": 0,
+      "seconds": 16.773,
+      "summary": "15 passed, 234 deselected in 16.34s"
+    },
+    {
+      "run": 18,
+      "exit": 0,
+      "seconds": 16.688,
+      "summary": "15 passed, 234 deselected in 16.26s"
+    },
+    {
+      "run": 19,
+      "exit": 0,
+      "seconds": 16.75,
+      "summary": "15 passed, 234 deselected in 16.32s"
+    },
+    {
+      "run": 20,
+      "exit": 0,
+      "seconds": 16.701,
+      "summary": "15 passed, 234 deselected in 16.26s"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "samples": ["big-integer.json", "cancelled.yaml", "created.json", "decimal-bound.json", "enum-and-const.json",
+              "integral-decimal.json", "missing-currency.json", "nested/deeper/created.json", "not-an-object.json",
+              "notes.txt", "pattern-mismatch.json", "tagged.yaml", "two-missing.yaml", "unknown-field.json",
+              "wrong-type.json"],
+  "findings": [
+    ["big-integer.json", "/booking_version", "sample_invalid", "maximum"],
+    ["decimal-bound.json", "/amount_minor", "sample_invalid", "minimum"],
+    ["decimal-bound.json", "/amount_minor", "sample_invalid", "type"],
+    ["enum-and-const.json", "/currency", "sample_invalid", "enum"],
+    ["enum-and-const.json", "/schema_version", "sample_invalid", "const"],
+    ["integral-decimal.json", "/booking_version", "sample_invalid", "type"],
+    ["missing-currency.json", "/currency", "sample_invalid", "required"],
+    ["not-an-object.json", "", "sample_invalid", "type"],
+    ["notes.txt", "", "sample_not_json_or_yaml", ""],
+    ["pattern-mismatch.json", "/event_id", "sample_invalid", "pattern"],
+    ["tagged.yaml", "/event_id", "sample_unreadable", "tag_not_allowed"],
+    ["two-missing.yaml", "/currency", "sample_invalid", "required"],
+    ["two-missing.yaml", "/status", "sample_invalid", "required"],
+    ["unknown-field.json", "/note", "sample_invalid", "additionalProperties"],
+    ["wrong-type.json", "/amount_minor", "sample_invalid", "type"]
+  ]
+}

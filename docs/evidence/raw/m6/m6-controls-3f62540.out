@@ -1,0 +1,19 @@
+bash scripts/run_project.sh m6 m6-controls-steps
+run_project: dc-data-contracts-toolkit-run-m6-20261018t221153z-2bfea7
+make[1]: Entering directory '/work/projects/data-contracts-toolkit'
+bash scripts/run_exclusive.sh m6-controls -- bash scripts/m6_controls.sh
+ok: builds-never-compared fails at: assert (code, report["identical"]) == (1, False)
+ok: modes-kept fails at: assert stat.S_IMODE(script.stat().st_mode) == 0o644
+ok: bench-unseeded fails at: assert first == again and first["inputs_sha256"] != other["inputs_sha256"]
+ok: p90-exclusive fails at: assert bench.percentile(values, fraction) == expected
+ok: checklist-ignores-dead-links fails at: assert any(message in problem for problem in problems(change(text), CHECKLIST.parent)), problems(
+ok: checklist-lets-hosted-ci-pass fails at: assert any(message in problem for problem in problems(change(text), CHECKLIST.parent)), problems(
+ok: checklist-lets-a-downgrade-pass fails at: assert any(message in problem for problem in problems(change(text), CHECKLIST.parent)), problems(
+m6_controls: passed (every mutation failed its guarding test at the assertion under test)
+budget: 1.00 CPUs and 1280 MiB with the start (budget 3.00 CPUs, 5120 MiB)
+log: /work/projects/data-contracts-toolkit/docs/evidence/raw/m6-controls-20261018T221154Z.log
+exit: 0
+make[1]: Leaving directory '/work/projects/data-contracts-toolkit'
+run_project: tearing down dc-data-contracts-toolkit-run-m6-20261018t221153z-2bfea7
+teardown: project dc-data-contracts-toolkit-run-m6-20261018t221153z-2bfea7 has no containers, networks or volumes left
+run_project: dc-data-contracts-toolkit-run-m6-20261018t221153z-2bfea7 torn down (exit 0); run exit 0

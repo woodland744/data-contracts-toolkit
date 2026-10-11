@@ -1,0 +1,76 @@
+{
+  "tool_version": "0.1.0",
+  "python": "3.12.15",
+  "jsonschema": "4.26.0",
+  "ruamel.yaml": "0.19.1",
+  "cpu_limit": 1.0,
+  "measured": "in-process cli.main, output discarded, inputs in /tmp",
+  "sets": [
+    {
+      "set": "small",
+      "seed": 20260101,
+      "fields": 11,
+      "samples": 50,
+      "invalid_samples": 10,
+      "contract_bytes": 806,
+      "total_bytes": 9814,
+      "inputs_sha256": "b34b3b968693ff1b0765b160e0dae156d161e1731cbca8d60cb502978102c208",
+      "timings": {
+        "validate": {
+          "runs": 20,
+          "min_s": 0.0032,
+          "median_s": 0.0034,
+          "p90_s": 0.0035,
+          "max_s": 0.0048
+        },
+        "check-samples": {
+          "runs": 20,
+          "min_s": 0.0795,
+          "median_s": 0.0825,
+          "p90_s": 0.0845,
+          "max_s": 0.5128
+        },
+        "compatibility": {
+          "runs": 20,
+          "min_s": 0.0061,
+          "median_s": 0.0064,
+          "p90_s": 0.0065,
+          "max_s": 0.0069
+        }
+      }
+    },
+    {
+      "set": "large",
+      "seed": 20260102,
+      "fields": 201,
+      "samples": 2000,
+      "invalid_samples": 400,
+      "contract_bytes": 11137,
+      "total_bytes": 5843154,
+      "inputs_sha256": "8e6d44794847ae7c400d959dd02ec604eb85762d9d58f948fbcc075c89038231",
+      "timings": {
+        "validate": {
+          "runs": 5,
+          "min_s": 0.0376,
+          "median_s": 0.0396,
+          "p90_s": 0.0403,
+          "max_s": 0.0403
+        },
+        "check-samples": {
+          "runs": 5,
+          "min_s": 2.3193,
+          "median_s": 2.3459,
+          "p90_s": 2.4015,
+          "max_s": 2.4015
+        },
+        "compatibility": {
+          "runs": 5,
+          "min_s": 0.0831,
+          "median_s": 0.0844,
+          "p90_s": 0.0929,
+          "max_s": 0.0929
+        }
+      }
+    }
+  ]
+}

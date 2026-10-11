@@ -1,0 +1,10 @@
+ok: swap-not-checked fails at: assert "FAIL swap_not_capped: dev memswap_limit 2684354560 != mem_limit 1342177280" in result.stdout
+ok: running-total-counts-only-this-project fails at: assert "FAIL over_budget_running: dc containers hold 3.10 CPUs and 5120 MiB" in result.stdout
+ok: budget-exclusive fails at: assert "FAIL over_budget_running" not in result.stdout
+ok: negative-any-reason fails at: assert "negative privileged: NOT rejected for privileged (got docker_socket)" in result.stdout
+ok: restart-ignored fails at: assert f"FAIL container_restarted: {LIVE}-dev-1 restarted 2 time(s); memory.events were reset" in result.stdout
+ok: hygiene-misses-line-separator fails at: assert result == [("x.md", 2, code)] and canary not in repr(result)
+ok: status-prefix-match fails at: assert "status must be passed, failed, unavailable or 'pending: <reason>'" in result.stderr
+ok: facts-substitution-as-argument fails at: FAIL: docker_facts.sh recorded facts after git status failed
+ok: owned-in-a-condition fails at: FAIL: run_project.sh down went on after docker ps failed
+m0_controls: passed (every mutation failed its guarding test at the assertion under test)

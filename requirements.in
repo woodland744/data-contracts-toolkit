@@ -1,0 +1,7 @@
+# Direct dependencies of the dev image (KTD1). Regenerate requirements.lock with `make lock`;
+# docs/decisions/0001-toolchain-pins.md records each pin.
+build==1.6.1
+hatchling==1.32.4
+jsonschema==4.26.0
+pytest==9.1.1
+ruamel.yaml==0.19.1

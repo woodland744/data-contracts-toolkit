@@ -1,0 +1,4 @@
+{"event_id": "evt-0005", "event_type": "booking_created", "booking_id": "bk-1003", "booking_version": 1,
+ "event_time": "2026-10-12 12:00:00", "emitted_at": "2026-10-12T12:00:00.100000Z", "schema_version": 1,
+ "booked_at": "2026-10-12T12:00:00.000000Z", "customer_id": "cus-79", "property_id": "prop-13",
+ "status": "confirmed", "amount_minor": 700, "currency": "EUR", "note": "late check-in"}

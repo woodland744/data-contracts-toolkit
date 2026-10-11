@@ -1,0 +1,26 @@
+bash scripts/run_project.sh m2 m2-controls-steps
+run_project: dc-data-contracts-toolkit-run-m2-20261018t214927z-70988d
+make[1]: Entering directory '/work/projects/data-contracts-toolkit'
+bash scripts/run_exclusive.sh m2-controls -- bash scripts/m2_controls.sh
+ok: boolean-definition-crashes fails at: result = envelope.check(changed(base, change), envelope.DEFAULT_POLICY, manifest)
+ok: missing-manifest-read-as-empty fails at: assert err is not None and (err.code, err.pointer, err.exit_code) == (
+ok: published-schema-drops-unique-items fails at: assert published.is_valid(changed(base, change)) == (not structural)
+ok: error-table-drifts-from-code fails at: assert text[start:end + len(codes.CODES_END)] == codes.render_codes()
+ok: defs-leaf-only-at-top fails at: assert [(f.code, f.path) for f in result.findings] == expected
+ok: dynamic-ref-unsupported fails at: assert [(f.code, f.path) for f in result.findings] == expected
+ok: malformed-properties-cascades fails at: assert [(f.code, f.path) for f in result.findings] == expected
+ok: malformed-defs-cascades fails at: assert [(f.code, f.path) for f in result.findings] == expected
+ok: published-format-version-untyped fails at: assert published.is_valid(changed(base, change)) == (not structural)
+ok: two-findings-per-pointer fails at: assert [(f.code, f.path) for f in result.findings] == expected
+ok: bad-keys-collapse fails at: assert [(f.code, f.path) for f in result.findings] == expected
+ok: name-pattern-dollar-anchor fails at: assert (label, accepts(text), published.is_valid(text)) == (label, False, False)
+ok: published-name-pattern-dollar-anchor fails at: assert (label, accepts(text), published.is_valid(text)) == (label, False, False)
+ok: exponent-uncapped fails at: assert code_and_pointer(func, text) == ("number_out_of_range", "/a" if func is yaml else "")
+m2_controls: passed (every mutation failed its guarding test at the assertion under test)
+budget: 1.00 CPUs and 1280 MiB with the start (budget 3.00 CPUs, 5120 MiB)
+log: /work/projects/data-contracts-toolkit/docs/evidence/raw/m2-controls-20261018T214927Z.log
+exit: 0
+make[1]: Leaving directory '/work/projects/data-contracts-toolkit'
+run_project: tearing down dc-data-contracts-toolkit-run-m2-20261018t214927z-70988d
+teardown: project dc-data-contracts-toolkit-run-m2-20261018t214927z-70988d has no containers, networks or volumes left
+run_project: dc-data-contracts-toolkit-run-m2-20261018t214927z-70988d torn down (exit 0); run exit 0

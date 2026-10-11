@@ -1,0 +1,8 @@
+ok: builds-never-compared fails at: assert (code, report["identical"]) == (1, False)
+ok: modes-kept fails at: assert stat.S_IMODE(script.stat().st_mode) == 0o644
+ok: bench-unseeded fails at: assert first == again and first["inputs_sha256"] != other["inputs_sha256"]
+ok: p90-exclusive fails at: assert bench.percentile(values, fraction) == expected
+ok: checklist-ignores-dead-links fails at: assert any(message in problem for problem in problems(change(text), CHECKLIST.parent)), problems(
+ok: checklist-lets-hosted-ci-pass fails at: assert any(message in problem for problem in problems(change(text), CHECKLIST.parent)), problems(
+ok: checklist-lets-a-downgrade-pass fails at: assert any(message in problem for problem in problems(change(text), CHECKLIST.parent)), problems(
+m6_controls: passed (every mutation failed its guarding test at the assertion under test)

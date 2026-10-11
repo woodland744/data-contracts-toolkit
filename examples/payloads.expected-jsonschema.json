@@ -1,0 +1,11 @@
+{
+  "cancelled.json": {"valid": true, "errors": []},
+  "created.json": {"valid": true, "errors": []},
+  "missing-currency.json": {"valid": false, "errors": [{"path": "", "rule": "required"}]},
+  "negative-amount-and-version.json": {"valid": false, "errors": [
+    {"path": "/amount_minor", "rule": "minimum"}, {"path": "/booking_version", "rule": "minimum"}]},
+  "status-mismatch-not-checked.json": {"valid": true, "errors": [],
+    "note": "booking_created with status cancelled breaks x-status-by-event-type, an extension the validator does not enforce; streaming enforces it at runtime"},
+  "unknown-field-bad-timestamp.json": {"valid": false, "errors": [
+    {"path": "", "rule": "additionalProperties"}, {"path": "/event_time", "rule": "pattern"}]}
+}

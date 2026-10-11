@@ -1,0 +1,26 @@
+bash scripts/run_project.sh m5 m5-controls-steps
+run_project: dc-data-contracts-toolkit-run-m5-20261018t221110z-543410
+make[1]: Entering directory '/work/projects/data-contracts-toolkit'
+bash scripts/run_exclusive.sh m5-controls -- bash scripts/m5_controls.sh
+ok: gate-reads-any-version fails at: assert gate_run(path, "--exit-code", "0") == 1
+ok: gate-takes-bool-as-int fails at: assert gate_run(mutated(tmp_path, produced["compatible"][0], change)) == 1
+ok: gate-ignores-exit-code fails at: assert gate_run(path, "--exit-code", code) == 1
+ok: gate-ignores-blocking-findings fails at: assert gate_run(mutated(tmp_path, produced["compatible"][0], change)) == 1
+ok: gate-keeps-the-last-duplicate fails at: assert gate_run(path) == 1
+ok: gate-passes-review fails at: assert capsys.readouterr().err == "gate: fail: the decision is review_required, not a pass\n"
+ok: script-skips-the-gate fails at: assert code == 1 and calls == PASSING_CALLS, (fault, call)
+ok: script-errexit-on-a-failing-step fails at: assert code == 1 and calls == PASSING_CALLS
+ok: script-ignores-failed-steps fails at: assert code == 1 and calls == PASSING_CALLS
+ok: gate-ignores-operation fails at: assert gate_run(path, "--operation", "validate") == 1
+ok: gate-ignores-input-files fails at: assert gate_run(path, "--input", f"old={V2}", "--input", f"new={V2}") == 1
+ok: script-drops-the-operation fails at: assert code == 1 and calls == PASSING_CALLS, (call, err)
+ok: script-drops-the-input-files fails at: assert code == 1 and calls == PASSING_CALLS, (call, err)
+ok: no-last-resort fails at: assert cli.main(["validate", str(V1)]) == 3
+m5_controls: passed (every mutation failed its guarding test at the assertion under test)
+budget: 1.00 CPUs and 1280 MiB with the start (budget 3.00 CPUs, 5120 MiB)
+log: /work/projects/data-contracts-toolkit/docs/evidence/raw/m5-controls-20261018T221110Z.log
+exit: 0
+make[1]: Leaving directory '/work/projects/data-contracts-toolkit'
+run_project: tearing down dc-data-contracts-toolkit-run-m5-20261018t221110z-543410
+teardown: project dc-data-contracts-toolkit-run-m5-20261018t221110z-543410 has no containers, networks or volumes left
+run_project: dc-data-contracts-toolkit-run-m5-20261018t221110z-543410 torn down (exit 0); run exit 0
