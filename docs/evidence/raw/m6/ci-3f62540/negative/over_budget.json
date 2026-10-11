@@ -1,0 +1,181 @@
+{
+  "name": "dc-data-contracts-toolkit-run-ci-20261018t221202z-f1b68d",
+  "networks": {
+    "default": {
+      "name": "dc-data-contracts-toolkit-run-ci-20261018t221202z-f1b68d_default",
+      "ipam": {},
+      "labels": {
+        "jobs.repo": "data-contracts-toolkit",
+        "jobs.run": "7435af5d963850d7223246aac739f20b",
+        "jobs.team": "dc"
+      }
+    }
+  },
+  "services": {
+    "builder": {
+      "profiles": [
+        "build"
+      ],
+      "build": {
+        "context": "/work/projects/data-contracts-toolkit",
+        "dockerfile": "Dockerfile",
+        "args": {
+          "GID": "1000",
+          "UID": "1000"
+        },
+        "labels": {
+          "jobs.repo": "data-contracts-toolkit",
+          "jobs.team": "dc"
+        },
+        "target": "dev"
+      },
+      "cpus": 1,
+      "command": null,
+      "entrypoint": null,
+      "environment": {
+        "TZ": "UTC"
+      },
+      "image": "dc-data-contracts-toolkit-dev:local",
+      "init": true,
+      "labels": {
+        "jobs.repo": "data-contracts-toolkit",
+        "jobs.run": "7435af5d963850d7223246aac739f20b",
+        "jobs.team": "dc"
+      },
+      "mem_limit": "1342177280",
+      "memswap_limit": "1342177280",
+      "network_mode": "none",
+      "user": "1000:1000",
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "/work/projects/data-contracts-toolkit",
+          "target": "/workspace",
+          "bind": {
+            "create_host_path": true
+          }
+        }
+      ],
+      "working_dir": "/workspace"
+    },
+    "dev": {
+      "profiles": [
+        "tools"
+      ],
+      "build": {
+        "context": "/work/projects/data-contracts-toolkit",
+        "dockerfile": "Dockerfile",
+        "args": {
+          "GID": "1000",
+          "UID": "1000"
+        },
+        "labels": {
+          "jobs.repo": "data-contracts-toolkit",
+          "jobs.team": "dc"
+        },
+        "target": "dev"
+      },
+      "cpus": 1,
+      "command": null,
+      "entrypoint": null,
+      "environment": {
+        "TZ": "UTC"
+      },
+      "image": "dc-data-contracts-toolkit-dev:local",
+      "init": true,
+      "labels": {
+        "jobs.repo": "data-contracts-toolkit",
+        "jobs.run": "7435af5d963850d7223246aac739f20b",
+        "jobs.team": "dc"
+      },
+      "mem_limit": "5368709120",
+      "memswap_limit": "5368709120",
+      "networks": {
+        "default": null
+      },
+      "user": "1000:1000",
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "/work/projects/data-contracts-toolkit",
+          "target": "/workspace",
+          "bind": {
+            "create_host_path": true
+          }
+        }
+      ],
+      "working_dir": "/workspace"
+    },
+    "oracle": {
+      "profiles": [
+        "tools"
+      ],
+      "build": {
+        "context": "/work/projects/data-contracts-toolkit",
+        "dockerfile": "Dockerfile",
+        "args": {
+          "GID": "1000",
+          "UID": "1000"
+        },
+        "labels": {
+          "jobs.repo": "data-contracts-toolkit",
+          "jobs.team": "dc"
+        },
+        "target": "oracle"
+      },
+      "cpus": 0.2,
+      "command": [
+        "python",
+        "-I",
+        "/oracle/bin/check.py"
+      ],
+      "entrypoint": null,
+      "environment": {
+        "TZ": "UTC"
+      },
+      "image": "dc-data-contracts-toolkit-oracle:local",
+      "init": true,
+      "labels": {
+        "jobs.repo": "data-contracts-toolkit",
+        "jobs.run": "7435af5d963850d7223246aac739f20b",
+        "jobs.team": "dc"
+      },
+      "mem_limit": "268435456",
+      "memswap_limit": "268435456",
+      "networks": {
+        "default": null
+      },
+      "user": "1000:1000",
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "/work/projects/data-contracts-toolkit/oracle",
+          "target": "/oracle/bin",
+          "read_only": true,
+          "bind": {
+            "create_host_path": true
+          }
+        },
+        {
+          "type": "bind",
+          "source": "/work/projects/data-contracts-toolkit/tests/compatibility-matrix",
+          "target": "/oracle/matrix",
+          "read_only": true,
+          "bind": {
+            "create_host_path": true
+          }
+        }
+      ],
+      "working_dir": "/oracle"
+    }
+  },
+  "x-build-labels": {
+    "jobs.repo": "data-contracts-toolkit",
+    "jobs.team": "dc"
+  },
+  "x-labels": {
+    "jobs.repo": "data-contracts-toolkit",
+    "jobs.run": "7435af5d963850d7223246aac739f20b",
+    "jobs.team": "dc"
+  }
+}

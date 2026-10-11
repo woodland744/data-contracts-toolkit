@@ -1,7 +1,14 @@
-bash scripts/run_project.sh m5 m5-controls-steps
-run_project: dc-data-contracts-toolkit-run-m5-20261018t211227z-b442b5
-make[1]: Entering directory '/work/projects/data-contracts-toolkit'
-bash scripts/run_exclusive.sh m5-controls -- bash scripts/m5_controls.sh
+ok: argparse-exit-2 fails at: assert captured.out == "" and captured.err == f"data-contract: usage_error: {results.RUN_RULES['usage_error']}\n"
+ok: internal-error-echoes-message fails at: assert value["findings"][0]["rule"] == "_Boom"
+ok: review-exits-0 fails at: assert done.returncode == expected
+ok: output-failure-ignored fails at: assert json_summary(value) == ("error", 3, ["output_unwritable"])
+ok: output-written-in-place fails at: assert out.read_bytes() == b"old result\n" and sorted(p.name for p in tmp_path.iterdir()) == ["result.json"]
+ok: temporary-file-left fails at: assert out.read_bytes() == b"old result\n" and sorted(p.name for p in tmp_path.iterdir()) == ["result.json"]
+ok: findings-unsorted fails at: assert keys == sorted(keys) and len(keys) >= 2
+ok: result-not-checked fails at: with pytest.raises(ValueError):
+ok: human-not-escaped fails at: assert all(0x20 <= ord(c) <= 0x7E or c == "\n" for c in text)
+ok: sample-witnesses-shown fails at: assert quiet["decision"] == "incompatible" and quiet["witnesses"] == {"w1": None}
+ok: sample-digest-missing fails at: assert hashes["created.json"] == results.digest((EXAMPLES / "payloads" / "created.json").read_bytes())
 ok: gate-reads-any-version fails at: assert gate_run(path, "--exit-code", "0") == 1
 ok: gate-takes-bool-as-int fails at: assert gate_run(mutated(tmp_path, produced["compatible"][0], change)) == 1
 ok: gate-ignores-exit-code fails at: assert gate_run(path, "--exit-code", code) == 1
@@ -17,10 +24,3 @@ ok: script-drops-the-operation fails at: assert code == 1 and calls == PASSING_C
 ok: script-drops-the-input-files fails at: assert code == 1 and calls == PASSING_CALLS, (call, err)
 ok: no-last-resort fails at: assert cli.main(["validate", str(V1)]) == 3
 m5_controls: passed (every mutation failed its guarding test at the assertion under test)
-budget: 1.00 CPUs and 1280 MiB with the start (budget 3.00 CPUs, 5120 MiB)
-log: /work/projects/data-contracts-toolkit/docs/evidence/raw/m5-controls-20261018T211228Z.log
-exit: 0
-make[1]: Leaving directory '/work/projects/data-contracts-toolkit'
-run_project: tearing down dc-data-contracts-toolkit-run-m5-20261018t211227z-b442b5
-teardown: project dc-data-contracts-toolkit-run-m5-20261018t211227z-b442b5 has no containers, networks or volumes left
-run_project: dc-data-contracts-toolkit-run-m5-20261018t211227z-b442b5 torn down (exit 0); run exit 0

@@ -1,0 +1,37 @@
+ok: exclusive-not-normalised fails at: assert compare(with_props(n=old), with_props(n=new)).decision == "compatible"
+ok: witness-not-self-checked fails at: assert (result.decision, found(result)) == ("error", [("/c", "witness_inconsistent")])
+ok: type-change-not-review fails at: assert (result.decision, found(result)) == ("review_required", [("/amount_minor", "type_changed")])
+ok: contradictions-ignored fails at: assert (result.decision, found(result)) == ("review_required", [("/n", "contradictory_old")])
+ok: root-markers-ignored fails at: assert (result.decision, found(result)) == ("review_required", [("", "unsupported")])
+ok: pattern-bounds-decided fails at: assert (result.decision, found(result)) == ("review_required", [("/s", code)])
+ok: semantics-only-metadata fails at: assert (result.decision, result.exit_code) == ("review_required", 2)
+ok: evaluation-not-regenerated fails at: assert committed == evaluate_matrix.render(MATRIX)
+ok: new-pattern-ignored fails at: assert (result.decision, found(result)) == ("review_required", [(path, "pattern_undecidable")])
+ok: const-ignored-beside-enum fails at: assert found(result) == [("/c", "enum_contracted")]
+ok: decimal-interval-as-a-point fails at: assert found(result) == [("/x", "enum_contracted")]
+ok: string-candidates-letters-only fails at: assert found(result) == [("/s", "enum_contracted")]
+ok: extensions-compared-as-strings fails at: assert found(result) == [("/s", "extension_changed")]
+ok: review-hides-break fails at: assert result.decision == "incompatible"
+ok: walk-skips-lookalikes fails at: FAIL: a src/ module under /sysdata
+ok: boolean-definition-not-resolved fails at: assert found(result) == expected
+ok: internal-error-called-compatible fails at: assert (result.decision, result.exit_code, found(result)) == ("error", 3, [("", "internal_error")])
+ok: internal-error-echoes-message fails at: assert result.findings[0].rule == "_Boom"
+ok: unreadable-witness-reported fails at: assert (result.decision, found(result)) == ("incompatible", [("/n", "bound_tightened"), ("/n", "witness_unavailable")])
+ok: decimal-exponent-expanded fails at: assert found(result) == [("/x", "bound_tightened")]
+ok: unwritable-kind-preferred fails at: assert found(result) == [("/x", "bound_tightened")]
+ok: planted-max-length-ignored fails at: j2: counterexample at /s (evaluator said compatible)
+ok: planted-null-removal-ignored fails at: r4: counterexample at /s (evaluator said compatible)
+ok: planted-required-added-ignored fails at: c1: counterexample at /b (evaluator said compatible)
+ok: planted-upper-bound-ignored fails at: t4: counterexample at /n (evaluator said compatible)
+ok: planted-unsupported-dropped fails at: kw-allOf: recorded codes are of class compatible, the matrix expects review_required
+ok: planted-incompatible-expectation fails at: t6: no counterexample in the oracle's pool (the matrix says incompatible)
+ok: mounts-in-kernel-trees-ignored fails at: FAIL: a src/ mount under /dev/shm
+ok: python-env-ignored fails at: FAIL: a PYTHON* variable
+ok: isolation-flag-ignored fails at: FAIL: the check run without -I
+ok: planted-enum-contraction-compatible fails at: h1: counterexample at /c (evaluator said compatible)
+ok: planted-bound-check-missing fails at: j1: counterexample at /n (evaluator said compatible)
+ok: planted-additional-true-ignored fails at: b1: counterexample at /note (evaluator said compatible)
+ok: walk-ignores-unknown-files fails at: FAIL: a src/ module renamed outside /oracle
+ok: walk-ignores-changed-content fails at: FAIL: an image file replaced by a src/ module
+ok: walk-allows-anything-in-oracle fails at: FAIL: a src/ module renamed inside /oracle
+m4_controls: passed (every mutation failed its guarding check at the assertion under test)

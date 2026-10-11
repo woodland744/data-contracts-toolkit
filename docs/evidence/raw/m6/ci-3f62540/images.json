@@ -1,0 +1,125 @@
+[
+    {
+        "Id": "sha256:0d4270836f1c4ba6367639de6579c76738341e20ee8f6e3281496be2aa9f2fef",
+        "RepoTags": [
+            "dc-data-contracts-toolkit-dev:local"
+        ],
+        "RepoDigests": [
+            "dc-data-contracts-toolkit-dev@sha256:0d4270836f1c4ba6367639de6579c76738341e20ee8f6e3281496be2aa9f2fef"
+        ],
+        "Comment": "buildkit.dockerfile.v0",
+        "Created": "2026-10-14T00:18:09.584408718+01:00",
+        "Config": {
+            "User": "1000:1000",
+            "Env": [
+                "PATH=/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                "LANG=C.UTF-8",
+                "GPG_KEY=7169605F62C751356D054A26A821E680E5FA6305",
+                "PYTHON_VERSION=3.12.15",
+                "PYTHON_SHA256=c2c4321961fab0fb999d66e0cecf521c2ab3994c7992873ea99e306c1094fd5a",
+                "TZ=UTC",
+                "PYTHONDONTWRITEBYTECODE=1",
+                "PYTHONUNBUFFERED=1",
+                "PIP_DISABLE_PIP_VERSION_CHECK=1"
+            ],
+            "Cmd": [
+                "python3"
+            ],
+            "WorkingDir": "/workspace",
+            "Labels": {
+                "com.docker.compose.project": "dc-data-contracts-toolkit-run-ci-20261018t221202z-f1b68d",
+                "com.docker.compose.service": "dev",
+                "com.docker.compose.version": "2.32.4",
+                "jobs.repo": "data-contracts-toolkit",
+                "jobs.team": "dc"
+            }
+        },
+        "Architecture": "amd64",
+        "Os": "linux",
+        "Size": 56689379,
+        "RootFS": {
+            "Type": "layers",
+            "Layers": [
+                "sha256:15f1c8eb1ab18eae260c7fb6296434cbe1ff0e1e30fd814ae92a80dd54005e62",
+                "sha256:e1fa2746ad6d51e7de9171dfcbb1fe93d01d51c5d8d3623e0c3b223076dc5d23",
+                "sha256:b361fa3b97940ee89a1aab8fde1027e47ab2c2e700ca2f8d5988ad2c64386e5c",
+                "sha256:dca2a125b4903477bcb42084172cfc98865299810620ffd617bf6e12dd83d89f",
+                "sha256:e2f74e36545fe8e90706614f2273f1866ad64550e298aabcbb574241dee74233",
+                "sha256:3190f1b49e8e203eb8667039aa4a0d0f5474e552d789e01d6cf0cf9b7dac24ff",
+                "sha256:460e9f6be4b0097afb8cbba0e7ab69858d2a173581bc24e0ac19517b682e338e",
+                "sha256:987c8806dc450b393604a47f6785e74fcf1d0642c017661f87c60cf48507590b",
+                "sha256:89fac1091f3bbedb59771294e72efa3cf5d87113ac002854f8120bc2c8bd232e"
+            ]
+        },
+        "Metadata": {
+            "LastTagTime": "2026-10-18T22:12:03.359845288Z"
+        },
+        "Descriptor": {
+            "mediaType": "application/vnd.oci.image.index.v1+json",
+            "digest": "sha256:0d4270836f1c4ba6367639de6579c76738341e20ee8f6e3281496be2aa9f2fef",
+            "size": 856
+        }
+    },
+    {
+        "Id": "sha256:a7651bd960ea6d75cf65b01762c9ad5e03be110e26f89ce4354dfd2475016d35",
+        "RepoTags": [
+            "dc-data-contracts-toolkit-oracle:local"
+        ],
+        "RepoDigests": [
+            "dc-data-contracts-toolkit-oracle@sha256:a7651bd960ea6d75cf65b01762c9ad5e03be110e26f89ce4354dfd2475016d35"
+        ],
+        "Comment": "buildkit.dockerfile.v0",
+        "Created": "2026-10-14T04:25:29.217600176+01:00",
+        "Config": {
+            "User": "1000:1000",
+            "Env": [
+                "PATH=/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                "LANG=C.UTF-8",
+                "GPG_KEY=7169605F62C751356D054A26A821E680E5FA6305",
+                "PYTHON_VERSION=3.12.15",
+                "PYTHON_SHA256=c2c4321961fab0fb999d66e0cecf521c2ab3994c7992873ea99e306c1094fd5a",
+                "TZ=UTC",
+                "PYTHONDONTWRITEBYTECODE=1",
+                "PYTHONUNBUFFERED=1",
+                "PIP_DISABLE_PIP_VERSION_CHECK=1"
+            ],
+            "Cmd": [
+                "python3"
+            ],
+            "WorkingDir": "/oracle",
+            "Labels": {
+                "com.docker.compose.project": "dc-data-contracts-toolkit-run-ci-20261018t221202z-f1b68d",
+                "com.docker.compose.service": "oracle",
+                "com.docker.compose.version": "2.32.4",
+                "jobs.repo": "data-contracts-toolkit",
+                "jobs.team": "dc"
+            }
+        },
+        "Architecture": "amd64",
+        "Os": "linux",
+        "Size": 44456055,
+        "RootFS": {
+            "Type": "layers",
+            "Layers": [
+                "sha256:15f1c8eb1ab18eae260c7fb6296434cbe1ff0e1e30fd814ae92a80dd54005e62",
+                "sha256:e1fa2746ad6d51e7de9171dfcbb1fe93d01d51c5d8d3623e0c3b223076dc5d23",
+                "sha256:b361fa3b97940ee89a1aab8fde1027e47ab2c2e700ca2f8d5988ad2c64386e5c",
+                "sha256:dca2a125b4903477bcb42084172cfc98865299810620ffd617bf6e12dd83d89f",
+                "sha256:e2f74e36545fe8e90706614f2273f1866ad64550e298aabcbb574241dee74233",
+                "sha256:d8bdb4569bcd09bd642ccc63442cadab5809c8ef5eda5c726e4c24915b8d906d",
+                "sha256:dbd85ac9dfea51abeb93348d02003e5e55305b5e1b5bd2c30636b861fce5318c",
+                "sha256:a216e1aef3f869ab6de943e4a9083d081c74c1ddf48008b208df9351893d5cf3",
+                "sha256:2ab760fa33ba165603b7fbd637299277713fca55adfc55ac6757c23950f167b2",
+                "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+            ]
+        },
+        "Metadata": {
+            "LastTagTime": "2026-10-18T22:12:03.360699202Z"
+        },
+        "Descriptor": {
+            "mediaType": "application/vnd.oci.image.index.v1+json",
+            "digest": "sha256:a7651bd960ea6d75cf65b01762c9ad5e03be110e26f89ce4354dfd2475016d35",
+            "size": 856
+        }
+    }
+]

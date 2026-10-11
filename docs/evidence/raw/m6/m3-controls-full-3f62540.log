@@ -1,0 +1,29 @@
+ok: values-not-redacted fails at: assert CANARY not in shown
+ok: values-not-escaped fails at: assert found["/event_id"].value == '"a\\u2028b\\u001bc"'
+ok: sample-ids-not-escaped fails at: assert [f.sample for f in result.findings] == ["bad\\u001bname\\u2028.json"]
+ok: required-at-parent fails at: assert rows(result) == EXPECTED["findings"]
+ok: additional-at-parent fails at: assert rows(result) == EXPECTED["findings"]
+ok: non-sample-files-skipped fails at: assert rows(result) == EXPECTED["findings"]
+ok: empty-directory-allowed fails at: assert err is not None and (err.code, err.exit_code) == ("no_samples", 3)
+ok: symlinked-directories-followed fails at: assert rows(payloads.check_samples(schema, samples)) == [["linked.yaml", "", "sample_unreadable", "symlink"]]
+ok: format-asserted fails at: assert payloads.check_payload(payloads.validator_for(formatted), payload, "s.json") == []
+ok: nested-gaps-listed fails at: assert payloads.check_samples(widened, tmp_path).unsupported == (
+ok: quadratic-ordinals fails at: assert run_child(tmp_path, timeout=20) == ("1 80000", 0)
+ok: ordinals-not-memoised fails at: assert run_child(samples, timeout=20, schema=write_schema(tmp_path / "schema.json", open_schema)) == (
+ok: required-expanded-per-error fails at: assert run_child(samples, timeout=20, schema=write_schema(tmp_path / "schema.json", strict)) == ("1 20000", 0)
+ok: rendering-unbounded fails at: assert sum(seen) <= payloads.MAX_VALUE_CHARS + 1
+ok: truncation-off-by-one fails at: assert payloads.render_value(value) == expected
+ok: required-value-shown fails at: assert loud[("missing-currency.json", "/currency", "required")].value is None  # nothing to show
+ok: extension-before-file-type fails at: assert rows(payloads.check_samples(schema, tmp_path)) == [
+ok: required-names-collapse fails at: assert [(f.path, f.rule) for f in found] == [("/<?14>", "required"), ("/<?15>", "required")]
+ok: directories-not-counted fails at: assert err is not None and (err.code, err.exit_code) == ("too_many_samples", 3)
+ok: patterns-not-compiled fails at: assert [(f.code, f.path) for f in result.findings] == expected
+ok: deadline-removed fails at: assert report is not None and report.get("rows") == [["a-slow.json", "", "sample_validation_timeout", "500"]], report
+ok: timeout-counted-as-valid fails at: assert (report["decision"], report["exit"], report["deadlines"]) == ("review_required", 2, [500, 60000])
+ok: killed-worker-reused fails at: assert report is not None and report.get("rows") == [["a-slow.json", "", "sample_validation_timeout", "500"]], report
+ok: total-deadline-ignored fails at: assert report is not None and report.get("rows") == [
+ok: enum-compared-by-value fails at: assert (found == []) == matches, schema
+ok: dead-worker-reused fails at: assert rows(result) == [["a.json", "", "sample_validation_aborted", "worker_exit"]]
+ok: worker-catches-only-recursion fails at: assert result.findings[0].rule in ("error", "PatternError")
+ok: enum-scanned-linearly fails at: assert run_child(samples, timeout=10, schema=write_schema(tmp_path / "schema.json", wide)) == ("2000 8000", 0)
+m3_controls: passed (every mutation failed its guarding test at the assertion under test)
